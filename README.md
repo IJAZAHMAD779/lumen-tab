@@ -19,7 +19,7 @@
 ## Download & install
 
 > ### [⬇ &nbsp;Download LumenTab.zip](https://github.com/IJAZAHMAD779/lumen-tab/releases/latest/download/LumenTab.zip)
-> The latest release, served directly from GitHub Releases. A [raw direct-download copy](https://raw.githubusercontent.com/IJAZAHMAD779/lumen-tab/arena/fc96d718-lumen-tab/LumenTab.zip) is also kept at the root of this repository.
+> The latest release, served directly from GitHub Releases. A [raw direct-download copy](https://raw.githubusercontent.com/IJAZAHMAD779/lumen-tab/refs/tags/v1.0.2/LumenTab.zip) is also kept at the root of this repository, pinned to the v1.0.2 tag.
 
 | # | Step | Detail |
 |---|------|--------|
