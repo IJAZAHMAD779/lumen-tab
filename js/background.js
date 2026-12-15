@@ -40,7 +40,7 @@ async function readGmailSlot(u) {
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
-  // Only BetterTab's own pages ask (content scripts on websites never send this).
+  // Only Lumen Tab's own pages ask (content scripts on websites never send this).
   if (msg?.type !== 'gmail-slot' || sender.id !== chrome.runtime.id || sender.tab?.url?.startsWith('http')) return false;
   readGmailSlot(Number(msg.u) | 0).then(reply);
   return true; // reply comes later
