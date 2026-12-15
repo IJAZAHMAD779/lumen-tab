@@ -1,0 +1,39 @@
+name: Publish release archive
+
+# Builds LumenTab.zip and attaches it to a GitHub Release. Runs when a version tag is
+# pushed, or on demand (Actions → Publish release archive → Run workflow).
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish, e.g. v1.0.2'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the tagged source
+        uses: actions/checkout@v4
+
+      - name: Build the installable archive
+        run: bash scripts/build-zip.sh
+
+      - name: Attach LumenTab.zip to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          echo "Publishing LumenTab.zip to $TAG"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" LumenTab.zip --clobber
+          else
+            gh release create "$TAG" --title "Lumen Tab ${TAG#v}" --generate-notes LumenTab.zip
+          fi
+          gh release view "$TAG" --json tagName,assets
