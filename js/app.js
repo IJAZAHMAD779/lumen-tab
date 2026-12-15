@@ -1722,7 +1722,7 @@ const SETTINGS = [
       },
       {
         type: 'buttons', label: 'Install here', when: () => canUpdateInPlace(),
-        hint: () => (updateFolder ? `Updates install into your “${updateFolder}” folder. Update now installs the latest version from GitHub.` : 'Update now installs the latest version from GitHub. The first time, it asks for the folder BetterTab is installed in.'),
+        hint: () => (updateFolder ? `Updates install into your “${updateFolder}” folder. Update now installs the latest version from GitHub.` : 'Update now installs the latest version from GitHub. The first time, it asks for the folder Lumen Tab is installed in.'),
         buttons: [
           { label: 'Update now', kind: 'primary', onClick: async () => {
             try { updateFound = await checkForUpdate({ force: true, ignoreDismissed: true }); } catch { updateFound = null; }
@@ -2805,7 +2805,7 @@ const askForFolder = () => uiConfirm({
   confirmLabel: 'Choose folder',
 });
 
-// "Update now" (js/updater.js): writes the new release into the BetterTab folder, then reloads.
+// "Update now" (js/updater.js): writes the new release into the Lumen Tab folder, then reloads.
 async function runUpdate(rel, note, btn) {
   const sub = note?.querySelector('.upd-sub'), bar = note?.querySelector('.upd-bar');
   const say = (t, bad = false) => { if (sub) { sub.textContent = t; sub.classList.toggle('upd-err', bad); } else if (bad) uiAlert({ title: 'Couldn’t update', message: t }); };
@@ -2906,7 +2906,7 @@ async function boot() {
     loadIcons(state.profiles.flatMap((p) => p.apps)); // folders in other spots catch up too
   });
 }
-// If BetterTab can't start (saved data damaged in some unexpected way), show a way out instead of
+// If Lumen Tab can't start (saved data damaged in some unexpected way), show a way out instead of
 // a blank new tab: save a copy of what's there, or start fresh. Notes and wallpapers are kept.
 function showRecovery(err) {
   note('Lumen Tab could not start', err);

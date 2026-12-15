@@ -103,7 +103,7 @@ async function download(url, onProgress) {
   return new Blob(parts).arrayBuffer();
 }
 
-/** The zip's files with its top folder ("BetterTab/…") taken off. */
+/** The zip's files with its top folder ("LumenTab/…") taken off. */
 export function stripTop(files) {
   const names = [...files.keys()];
   const top = names.length && names.every((n) => n.includes('/')) ? names[0].split('/')[0] + '/' : '';
@@ -115,7 +115,7 @@ export function stripTop(files) {
 const STAGING = '.lumentab-staging';
 const BACKUP = '.lumentab-backup';
 
-/** Path segments inside the BetterTab folder, or null when the path could leave it. */
+/** Path segments inside the Lumen Tab folder, or null when the path could leave it. */
 function partsOf(path) {
   const parts = String(path).split('/').filter(Boolean);
   if (!parts.length || parts.some((p) => p === '.' || p === '..')) return null;
@@ -255,7 +255,7 @@ export async function commitFiles(dir, files, onProgress) {
  * Resolves just before Lumen Tab reloads itself; throws an Error with a message for the person.
  */
 export async function installUpdate(rel, onStep = () => {}, { beforePick } = {}) {
-  if (!canUpdateInPlace()) throw new Error('This browser can’t update BetterTab in place. Use Download instead.');
+  if (!canUpdateInPlace()) throw new Error('This browser can’t update Lumen Tab in place. Use Download instead.');
   // Never install from a saved record (it could have come from an imported file): ask GitHub now,
   // and only accept a zip from this repository's own releases.
   onStep('Checking GitHub…', null);
@@ -291,7 +291,7 @@ export async function installUpdate(rel, onStep = () => {}, { beforePick } = {})
     if (compareVersions(m.version, disk.version) <= 0) throw new Error('You already have the latest version.');
     await commitFiles(dir, files, (f) => onStep(`Installing… ${Math.round(f * 100)}%`, 0.75 + f * 0.25));
     await store.set({ [JUST_UPDATED]: m.version }); // the next new tab says "Updated to …"
-    onStep('Restarting BetterTab…', 1);
+    onStep('Restarting Lumen Tab…', 1);
     await new Promise((resolve) => setTimeout(() => { try { chrome.runtime.reload(); } finally { resolve(); } }, 600));
   });
 }

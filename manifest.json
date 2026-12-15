@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
   "name": "Lumen Tab",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "A TV-style new tab page with a clock behind the mountains and a dock of your own apps.",
+  "homepage_url": "https://github.com/IJAZAHMAD779/lumen-tab",
   "background": {
     "service_worker": "js/background.js"
   },
