@@ -35,7 +35,7 @@ but is missing from the release ZIP fails the build.
 | A permission | `manifest.json` + the README privacy table |
 | A background capability | `js/background.js` — remember the worker can be killed at any time; store absolute timestamps, use `chrome.alarms` |
 | A top-level file or directory | **`scripts/build-zip.sh` `FILES` array** — otherwise it is absent from the release ZIP |
-| A content script / service | `manifest.json` matches, a `js/watch-*.js` adapter, `WATCH_SERVICES` in `js/app.js` |
+| A content script | `manifest.json` matches, its adapter module, and a focused test |
 | A release | bump `manifest.json` and the README version badge, push a `vX.Y.Z` tag — the release workflow attaches the ZIP |
 
 ## Style
