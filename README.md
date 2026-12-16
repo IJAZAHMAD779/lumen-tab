@@ -3,7 +3,7 @@
   <h1>Lumen Tab</h1>
   <p><strong>A calmer new tab.</strong> A large clock tucked behind rolling hills, a dock of your own apps, and nothing else asking for your attention.</p>
 
-  [![Version 1.0.2](https://img.shields.io/badge/version-1.0.2-blue.svg)](https://github.com/IJAZAHMAD779/lumen-tab/releases)
+  [![Version 1.1.0](https://img.shields.io/badge/version-1.1.0-blue.svg)](https://github.com/IJAZAHMAD779/lumen-tab/releases)
   [![Chrome Extension · Manifest V3](https://img.shields.io/badge/Chrome-MV3-4285F4.svg)](https://developer.chrome.com/docs/extensions/develop/migrate/what-is-mv3)
   [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
   [![No build step](https://img.shields.io/badge/build-none-brightgreen.svg)](#development)
@@ -18,8 +18,8 @@
 
 ## Download & install
 
-> ### [⬇ &nbsp;Download LumenTab.zip](https://github.com/IJAZAHMAD779/lumen-tab/releases/latest/download/LumenTab.zip)
-> The latest release, served directly from GitHub Releases. A [raw direct-download copy](https://raw.githubusercontent.com/IJAZAHMAD779/lumen-tab/refs/tags/v1.0.2/LumenTab.zip) is also kept at the root of this repository, pinned to the v1.0.2 tag.
+> ### [⬇ &nbsp;Download the v1.1.0 package](LumenTab.zip)
+> This installable ZIP is included in the repository. The latest published GitHub Release remains v1.0.2; the v1.1.0 release asset and tag-pinned direct-download link will be updated when that release is published.
 
 | # | Step | Detail |
 |---|------|--------|
@@ -28,7 +28,7 @@
 | 3 | Click **Load unpacked** | Select the folder that contains `manifest.json`. |
 | 4 | Open a new tab | Choose **Keep it** if Chrome asks about the change. |
 
-**Requirements:** Chrome, Edge, Brave, Vivaldi or another Chromium browser with Manifest V3 support (Chrome 88+). No account, no sign-in, no server. Installation takes about 30 seconds.
+**Requirements:** Google Chrome with Manifest V3 support (Chrome 108 or newer). This project targets Chrome APIs and is not packaged for Firefox or other browsers. No Lumen Tab account or server is required. Installation takes about 30 seconds.
 
 > Unpacked extensions are not auto-updated by the browser. Lumen Tab includes its own updater: it checks [releases](https://github.com/IJAZAHMAD779/lumen-tab/releases) once a day and can install a new version in place with one click. See [Updates](#updates).
 
@@ -80,7 +80,7 @@ Turn any JPG, PNG or WebP photo into a wallpaper with the clock **behind the sub
 
 ### Widgets
 
-Floating widgets drag anywhere and snap to a shared grid along the left and right edges (or move freely). Four sizes: 2×2, 2×4, 4×4 and 6×4.
+Floating widgets drag anywhere and snap to a shared grid along the left and right edges (or move freely). Four sizes: 2×2, 2×4, 4×2 and 4×4.
 
 **Productivity:** To-do · Notes · Sticky note · Pomodoro · Calendar · Events · World clock · App folder
 **Information:** Weather (Open-Meteo, no API key) · GitHub contributions · Pinterest · Gmail accounts
@@ -94,6 +94,58 @@ Each widget has its own gear menu, and every widget can be resized or removed in
 
 ---
 
+## Command palette & browser tools
+
+The new tab is also a **local command centre**. Its notes, tabs, bookmarks, timers and rules
+stay on this computer. Web search only opens the search engine you choose when you submit a query.
+
+### One box for everything
+
+Press **Ctrl/⌘ + K** (or **Alt+Shift+L** from anywhere in Chrome) to open the command palette.
+It searches dock apps, actions, notes, open tabs and bookmarks at once, with fuzzy matching,
+arrow keys and Enter to open the selected result.
+
+Typing something with no match turns it into **quick capture**: save it as a note, add a URL to
+the dock, or search the web. The address bar has an `lt` keyword too — type `lt <query>`, and
+right-clicking a link or a selection offers **Add link to Lumen Tab** / **Save selection as a note**.
+
+| Shortcut | Action |
+|---|---|
+| `Ctrl/⌘ + K` | Open / close the command palette |
+| `Alt+Shift+L` | Open a new Lumen Tab with the palette ready |
+| `↑ ↓` / `Enter` | Navigate / run the selected result |
+| `Esc` | Close the palette, notes, settings or the engine |
+| `/` | Focus the search bar (existing behaviour) |
+
+### Browser widget
+
+One widget with three views — **open tabs**, **recently closed** and **bookmarks** — plus a filter,
+"close duplicates" and named **sessions** you can save and reopen. `tabs`, `sessions` and
+`bookmarks` are **optional permissions**: nothing is requested at install time; the Browser
+widget asks only if you click **Allow browser access**. A separate **Snippets** widget keeps text handy and copies it
+with one click.
+
+### Persistent timers, focus mode & automation
+
+- **Timers** — backed by `chrome.alarms`, so they finish with a Chrome notification even after
+  the new tab is closed. Quick 5/15/25/60-minute buttons or a custom duration.
+- **Focus / DND** — hides the dock and widgets, shows one countdown, optionally plays rain-like
+  sound generated with Web Audio (no download), and redirects a domain list you choose to a
+  gentle local "You're focusing" page. Blocking uses *session* `declarativeNetRequest` rules
+  that are removed the moment the session ends. Start it from Settings → Focus or the palette.
+- **Automations** — plain-language rules in Settings → Automations: "on weekdays at 09:00 →
+  Work", "at sunset → night mode on", "at sunrise → widgets on". Chrome's service worker
+  evaluates rules even when no new tab is open. Sunrise/sunset use the Weather location and its
+  timezone; calculations stay on-device. Every rule has a **Run now** button.
+
+### Foundations
+
+Versioned state migrations (`v3`), a versioned backup with a restore preview that now also
+covers timers and sessions, a **local diagnostics panel** (Settings → About, counts only),
+a Node unit-test suite, and CI that builds the ZIP and smoke-tests the **extracted archive**.
+
+---
+
 ## Privacy & permissions
 
 No analytics, telemetry, crash reporting, user accounts or remote code. All state is stored locally in `chrome.storage.local` with an IndexedDB fallback for large blobs. The extension asks for these permissions:
@@ -104,10 +156,14 @@ No analytics, telemetry, crash reporting, user accounts or remote code. All stat
 | `favicon` | Dock icons from Chrome's own favicon cache. |
 | `geolocation` | Optional "use my location" for the Weather widget. |
 | `identity` | Optional OAuth sign-in for connected widgets (Pinterest). |
-| `declarativeNetRequestWithHostAccess` | Removes a `WWW-Authenticate` header from Gmail feed replies so the browser can't show a sign-in dialog over the new tab. |
+| `declarativeNetRequestWithHostAccess` | Removes a `WWW-Authenticate` header from Gmail feed replies, and redirects the sites you choose to a local page during a focus session. |
+| `alarms`, `notifications` | Timers and focus sessions keep running after the new tab closes, and tell you when they finish. |
+| `contextMenus` | "Add link to Lumen Tab" and "Save selection as a note" on any page. |
 | `<all_urls>` host access | Fetching dock icons, weather data and the release check, plus the widgets you explicitly enable. Content scripts run only on the streaming domains listed in `manifest.json`. |
+| `omnibox` keyword `lt`, `commands` | Address-bar search and the global `Alt+Shift+L` hotkey. Neither is a permission. |
+| `tabs`, `sessions`, `bookmarks` | **Optional.** Requested only when you click **Allow browser access** in the Browser widget; never at install time. All tab data stays on this computer. |
 
-**Network requests are limited to:** the once-a-day GitHub Releases check, the optional depth-model download (Hugging Face, ~27 MB), weather from Open-Meteo, favicon lookups, and data for third-party widgets you choose to connect. The new tab itself sends nothing about you.
+**Network requests are limited to:** the once-a-day GitHub Releases check, the optional depth-model download (Hugging Face, ~27 MB), weather from Open-Meteo, favicon lookups, web searches you explicitly submit, and data for third-party widgets you choose to connect. The extension sends no analytics or activity history. Command palette results, tab/bookmark lists, timers, focus rules, automation rules and the diagnostics panel are all processed locally.
 
 ---
 
@@ -118,10 +174,19 @@ lumen-tab/
 ├── manifest.json              # MV3 manifest, permissions, content-script matches
 ├── newtab.html                # the new-tab page
 ├── engine.html                # 3D Wallpaper Engine (separate page)
-├── styles.css / engine.css    # all styling
+├── focus.html                 # gentle page shown for sites paused during focus
+├── styles.css / engine.css    # core styling
+├── features.css               # command palette, focus, new widgets, rules, diagnostics
 ├── js/
 │   ├── app.js                 # clock, dock, modes, settings, wallpaper, updates UI
 │   ├── widgets*.js           # widget framework and built-in widgets
+│   ├── widgets-browser.js    # tabs / recently closed / bookmarks / sessions / snippets
+│   ├── widgets-productivity.js # persistent timers widget
+│   ├── command-palette.js    # Ctrl/⌘K palette + quick capture
+│   ├── background.js         # alarms, focus rules, omnibox, context menus, hotkey
+│   ├── data.js / rules.js    # schema migrations, backups, rule evaluation, solar times
+│   ├── timers.js / focus.js  # persistent timers and focus/DND state + overlay
+│   ├── automations.js / health.js # rule runner/editor and local diagnostics
 │   ├── engine.js             # depth inference, cut-out editing, wallpaper saving
 │   ├── updater.js            # in-place updater (File System Access API)
 │   ├── updates.js           # once-a-day release check
@@ -130,15 +195,18 @@ lumen-tab/
 ├── assets/                    # wallpapers, icons, logo, webfonts
 ├── vendor/ort/                # ONNX Runtime Web 1.31.1 (MIT, see notices)
 ├── scripts/build-zip.sh       # reproducible release archive builder
+├── tests/                     # Node unit tests + archive smoke test (dev-only)
+├── package.json               # dev-only test scripts; not shipped in the ZIP
+├── CONTRIBUTING.md            # integration checklist
 ├── LICENSE                    # MIT
 └── THIRD_PARTY_NOTICES.md     # third-party license notices
 ```
 
 ### Architecture
 
-- **Manifest V3** extension: a service worker (`js/background.js`) plus a `chrome_url_overrides.newtab` page.
+- **Manifest V3** extension: a service worker (`js/background.js`, owning alarms, focus rules, the omnibox, context menus and the global hotkey) plus a `chrome_url_overrides.newtab` page.
 - **Content scripts** on Prime Video / Amazon Video, Netflix and Hotstar domains remember the last-watched title and artwork for the *Keep watching* widget.
-- **Storage:** `chrome.storage.local` for settings; IndexedDB for wallpapers, the depth model and the saved install-folder handle.
+- **Storage:** `chrome.storage.local` for settings, timers, focus state, notes and sessions; IndexedDB for wallpapers, the depth model and the saved install-folder handle. Web Locks serialize page/worker writes to shared keys, and state/note updates merge independent edits. The worker stores absolute timestamps, so it can be killed and restarted safely.
 - **Rendering:** vanilla ES modules loaded directly by the browser. No transpilation, no dependencies to install.
 - **CSP:** `script-src 'self' 'wasm-unsafe-eval'` — no inline or remote scripts.
 
@@ -161,7 +229,16 @@ bash scripts/build-zip.sh /tmp/test.zip  # or a custom path
 
 The script packages only runtime files, puts `manifest.json` at the archive root, validates the JSON and prints the packaged version. Builds are byte-for-byte reproducible.
 
-**Conventions:** plain JavaScript ES modules, no framework, no build step, no generated files committed. New widgets are registered in `js/widgets.js` — the header comment there documents the widget API. Settings are declared in the `SETTINGS` sections of `js/app.js`.
+```bash
+npm test                  # 28 unit tests (versions, zip, search, rules, backups, migrations, state merges)
+python3 tests/smoke.py    # verify the checkout or an extracted archive
+```
+
+`package.json` is dev-only — it is not included in `LumenTab.zip`, and the extension still has
+no runtime dependencies. CI parses every module, runs the tests, builds the archive and runs
+the smoke test against the **extracted** archive.
+
+**Conventions:** plain JavaScript ES modules, no framework, no build step, no generated files committed. New widgets are registered in `js/widgets.js` — the header comment there documents the widget API. Settings are declared in the `SETTINGS` sections of `js/app.js`. See [CONTRIBUTING.md](CONTRIBUTING.md) for the full integration checklist (especially the build script's file list, backup whitelist and schema version).
 
 ---
 
@@ -187,6 +264,10 @@ The new tab checks `https://api.github.com/repos/IJAZAHMAD779/lumen-tab/releases
 | Weather doesn't show | Settings → Weather → pick a city, or allow location access when prompted. |
 | Update now fails | Confirm the folder you picked is the one shown under **Loaded from** on the extension's Details page, and that its `manifest.json` version matches the running version. |
 | Want a clean slate | Settings → Backup → **Reset everything**. Export first if you want a backup. |
+| Ctrl/⌘K does nothing | Check **Command palette** in Settings → Search, or see whether another extension has claimed the shortcut. |
+| Focus blocking doesn't work | Enter bare domains (one per line, e.g. `example.com`) in Settings → Focus, then start a new session. Blocking rules are session-only and expire with it. |
+| Solar rules never fire | Set a city in Settings → Weather first — sunrise/sunset are computed from that saved location, with no network lookup. |
+| Browser widget is empty | Click **Allow browser access** inside the widget to grant the optional permissions. |
 
 ---
 
@@ -197,11 +278,13 @@ Bug reports, feature ideas, new widgets, wallpapers and documentation improvemen
 - [Open an issue](https://github.com/IJAZAHMAD779/lumen-tab/issues) for bugs and suggestions.
 - Fork the repository and submit a [pull request](https://github.com/IJAZAHMAD779/lumen-tab/pulls) against `main`.
 - Keep changes dependency-free and consistent with the existing plain-JS style; test with **Load unpacked** before opening a PR.
+- Run `npm test` and `bash scripts/build-zip.sh`. See [CONTRIBUTING.md](CONTRIBUTING.md) for the integration checklist.
 
 ---
 
 ## Release notes
 
+- **1.1.0** — Command palette + quick capture, `lt` omnibox keyword, right-click actions and global hotkey; Browser / Snippets / Timers widgets with optional permissions and saved sessions; persistent alarms and notifications; Focus/DND with local site blocking and generated ambient sound; automation rules with on-device sunrise/sunset; versioned migrations, richer backups with restore preview, local diagnostics, unit tests and archive-smoke CI.
 - **1.0.2** — Update checks, release links and in-app download URLs now point to this repository; documentation, licensing and release packaging refreshed.
 - **1.0.1** — Initial codebase: home screen, modes, widgets, streaming adapters and the 3D Wallpaper Engine.
 

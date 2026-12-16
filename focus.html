@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Focusing · Lumen Tab</title>
+  <link rel="icon" type="image/png" href="assets/favicon.png">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="features.css">
+</head>
+<body class="focus-block-page">
+  <main class="focus-block-card">
+    <img src="assets/icon48.png" alt="" width="48" height="48">
+    <h1>You're focusing</h1>
+    <p>This site is paused until your focus session ends. Open a new tab to see the time left.</p>
+    <p class="focus-block-left" id="focusLeft" aria-live="polite"></p>
+    <button type="button" class="focus-block-end" id="focusEnd">End focus session</button>
+  </main>
+  <script type="module" src="js/focus-page.js"></script>
+</body>
+</html>

@@ -1,5 +1,7 @@
 import { note } from './quiet-errors.js'; // first: keeps handled failures off chrome://extensions
 import * as store from './store.js';
+import { withLock, withLocks } from './locks.js';
+import { cloneValue, equalValue, mergeChanged } from './state-merge.js';
 import {
   normalizeUrl, prettyName, scanPage, resolveIcon, resolveLocalIcon,
   iconFromImageUrl, iconFromFile, letterTile, SOURCE_LABEL, ICON_PIPELINE,
@@ -10,7 +12,7 @@ import { uiConfirm, uiAlert } from './ui-dialog.js';
 import { createWidgetLayer, WIDGET_TYPES, isKnownWidget } from './widgets.js';
 import { createSearch, ENGINES } from './search.js';
 import { flip, exit, measure, play, reducedMotion } from './motion.js';
-import { openNotes, NOTES_ICON } from './notes.js';
+import { openNotes, addNote, listNotes, NOTES_ICON } from './notes.js';
 import { setClock24 } from './timefmt.js';
 import { loadGoogleAccounts } from './google-widget.js';
 import { checkForUpdate, dismissUpdate, currentVersion, REPO } from './updates.js';
@@ -23,6 +25,12 @@ const notesApp = () => ({ id: 'notes_' + Math.random().toString(36).slice(2, 8),
 import {
   listWallpapers, getWallpaper, putWallpaper, deleteWallpaper, clearWallpapers, engineInstalled, downloadEngine, removeEngine, MODEL_SIZE_MB,
 } from './wallstore.js';
+import { SCHEMA_VERSION, BACKUP_VERSION, migrateState, checkBackup, backupSummary } from './data.js';
+import { initCommandPalette } from './command-palette.js';
+import { mountAutomations } from './automations.js';
+import { initFocusUI, startFocus } from './focus.js';
+import { mountHealth, refreshHealth } from './health.js';
+import { drainInbox, getTabs, getBookmarks, browserAllowed, activateTab } from './browser-api.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -57,6 +65,9 @@ const DEFAULT_SETTINGS = {
   clockCustom: '#ffb36b',  // the colour picker's choice
   wallBlur: 0,             // 0–20: how much the wallpaper is blurred
   clockFade: 0,            // 0–100: how much the clock fades out toward its bottom
+  palette: true,           // Ctrl/Cmd+K command palette
+  focusMinutes: 25,        // default focus session length
+  focusSites: [],           // domains paused during a focus session
 };
 
 // Services that can show a "Keep watching" card. To add one: a content-script
@@ -105,7 +116,7 @@ function loadClock(st = state) {
 }
 
 // Settings that always stay the same in both modes, even with separate setups.
-const SHARED_KEYS = ['searchEngine', 'searchApps', 'searchNewTab', 'searchRemember', 'searchAnywhere', 'searchHints', 'modesOn', 'splitModes', 'showAdvanced', 'brandfetchId', 'weatherLoc', 'builtinClockTop', 'updateCheck'];
+const SHARED_KEYS = ['searchEngine', 'searchApps', 'searchNewTab', 'searchRemember', 'searchAnywhere', 'searchHints', 'modesOn', 'splitModes', 'showAdvanced', 'brandfetchId', 'weatherLoc', 'builtinClockTop', 'updateCheck', 'palette', 'focusMinutes', 'focusSites'];
 
 /**
  * Bring stored state up to date and line it up with the active mode:
@@ -114,7 +125,7 @@ const SHARED_KEYS = ['searchEngine', 'searchApps', 'searchNewTab', 'searchRememb
  *    the other mode's are kept in state.modeSettings.
  */
 function normalize(st) {
-  st = migrate(st);
+  st = migrateState(migrate(st));
   st.settings = { ...DEFAULT_SETTINGS, ...st.settings };
   // "No location" used to mean "my location": keep that for anyone who already had weather on.
   if (!st.wxLocSet) {
@@ -252,9 +263,10 @@ const EXTRA_MODE_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hi
 
 function freshState() {
   return {
-    v: 2,
+    v: SCHEMA_VERSION,
     settings: { ...DEFAULT_SETTINGS },
     activeProfile: 'chill',
+    automations: [],
     profiles: MODES.map((m) => ({
       id: m.id, name: m.name,
       apps: m.defaults.map(([name, url]) => ({ id: uid(), name, url, icon: null })),
@@ -284,22 +296,39 @@ function migrate(st) {
   };
 }
 
-let state;
+let state, stateBaseline = null, pendingOwnState = null;
+const STATE_LOCK = 'lumen-tab-state';
 const iconCache = new Map(); // appId -> data URL
 const inflight = new Set();
 
 const profile = () => state.profiles.find((p) => p.id === state.activeProfile) || state.profiles[0];
 const findApp = (id) => profile().apps.find((a) => a.id === id);
 
-let saveTimer = null;
-let selfWrite = false;
+let saveTimer = null, saveGeneration = 0;
 function save() {
   stashClock();
+  const generation = ++saveGeneration;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => {
-    selfWrite = true;
-    await store.set({ state });
-    setTimeout(() => (selfWrite = false), 50);
+    try {
+      await withLock(STATE_LOCK, async () => {
+        const local = cloneValue(state);
+        const stored = (await store.get('state')).state;
+        const remote = stored?.profiles ? stored : (stateBaseline ? normalize(freshState()) : local);
+        const base = stateBaseline || remote;
+        let merged = mergeChanged(base, local, remote);
+        if (!merged?.profiles) merged = local;
+        merged = normalize(merged);
+        pendingOwnState = cloneValue(merged);
+        await store.set({ state: merged });
+        stateBaseline = cloneValue(merged);
+        pendingOwnState = null;
+        if (generation === saveGeneration) state = merged;
+      });
+    } catch (e) {
+      pendingOwnState = null;
+      note('state save', e);
+    }
   }, 60);
 }
 
@@ -1506,6 +1535,10 @@ const SETTINGS = [
         onChange: () => applySearchOn(),
       },
       {
+        type: 'toggle', key: 'palette', label: 'Command palette',
+        hint: 'Ctrl/⌘K on the new tab, or Alt+Shift+L from anywhere in Chrome',
+      },
+      {
         type: 'custom', when: () => searchShown(),
         render: (el) => { el.innerHTML = '<div class="s-label"><div class="s-title">Search with</div><div class="s-hint">You can also pick it in the search bar</div></div><select class="s-select" id="engineSelect"></select>'; el.querySelector('select').addEventListener('change', (e) => { state.settings.searchEngine = e.target.value; save(); searchUI.refresh(); settingsUI.refresh(); }); },
         refresh: () => {
@@ -1695,6 +1728,57 @@ const SETTINGS = [
     ],
   },
   {
+    id: 'focus',
+    title: 'Focus',
+    icon: ICON.clock,
+    summary: () => `${state.settings.focusMinutes} min sessions · ${(state.settings.focusSites || []).length} sites paused`,
+    items: [
+      { type: 'slider', key: 'focusMinutes', label: 'Session length', min: 5, max: 120, step: 5, format: (v) => `${v} min` },
+      {
+        type: 'custom',
+        render: (el) => {
+          el.innerHTML = '<div class="s-label"><div class="s-title">Sites to pause</div><div class="s-hint">One domain per line, e.g. example.com. Only while a session is running.</div></div><textarea class="focus-sites" rows="3" spellcheck="false" aria-label="Sites to pause"></textarea>';
+          el.querySelector('textarea').addEventListener('change', (e) => {
+            state.settings.focusSites = e.target.value.split('\n').map((x) => x.trim().toLowerCase().replace(/^www\./, '')).filter(Boolean).slice(0, 100);
+            save();
+          });
+        },
+        refresh: (el) => {
+          const t = el.querySelector('textarea');
+          if (t && document.activeElement !== t) t.value = (state.settings.focusSites || []).join('\n');
+        },
+      },
+      {
+        type: 'buttons', label: 'Session', hint: 'Hides the dock and widgets, and pauses the sites above',
+        buttons: [{ label: 'Start focus now', kind: 'primary', onClick: () => startFocusNow() }],
+      },
+    ],
+  },
+  {
+    id: 'automations',
+    title: 'Automations',
+    icon: ICON.modes,
+    summary: () => `${(state.automations || []).filter((r) => r.enabled).length} rules`,
+    items: [
+      {
+        type: 'custom',
+        render: (el) => {
+          autoUI = mountAutomations(el, {
+            getState: () => state,
+            save,
+            apply: applyAutomation,
+            getModes: () => state.profiles.map((x) => ({ id: x.id, name: x.name })),
+          });
+        },
+        refresh: (el) => {
+          // Don't rebuild rows while a rule's time/day control has focus.
+          const editing = el.querySelector('.auto-list')?.contains(document.activeElement);
+          if (!editing) autoUI?.refresh();
+        },
+      },
+    ],
+  },
+  {
     id: 'about',
     title: 'About',
     icon: ICON.about,
@@ -1704,6 +1788,11 @@ const SETTINGS = [
         type: 'toggle', key: 'updateCheck', label: 'Tell me about new versions',
         hint: 'Checks GitHub once a day and shows a small notice',
         onChange: (v) => { if (v) showUpdate(); else hideUpdate(); },
+      },
+      {
+        type: 'custom',
+        render: (el) => mountHealth(el, { getState: () => state }),
+        refresh: (el) => { refreshHealth(el, { getState: () => state }); },
       },
       {
         type: 'buttons', label: 'Updates', hint: () => updateHint,
@@ -1738,6 +1827,7 @@ const SETTINGS = [
 ];
 
 let settingsUI = { refresh() {} };
+let palette = null, autoUI = null;
 
 function setClockTop(v) {
   applyClockTop(v);
@@ -1765,13 +1855,26 @@ async function resetClock() {
 
 async function exportBackup() {
   const all = await store.getAll();
-  for (const k of Object.keys(all)) if (/^(pinterest|gitlab|jira|gacc|upd):/.test(k) || k === POP_KEY) delete all[k]; // sign-in and caches stay on this computer
   // The Events widget's calendar link is a secret address (anyone with it can read the calendar):
   // it stays on this computer too. After a restore, the widget asks to connect again.
   for (const p of all.state?.profiles || []) {
     for (const w of p.widgets || []) if (w.type === 'agenda' && w.data?.url) { w.data = { ...w.data }; delete w.data.url; }
   }
-  const blob = new Blob([JSON.stringify({ betterTab: 1, ...all }, null, 1)], { type: 'application/json' });
+  // Export only domains the importer knows how to validate. Auth tokens, streaming progress,
+  // caches, the focus lease, and the context-menu inbox are deliberately local-only.
+  const safeData = {};
+  for (const [k, v] of Object.entries(all)) {
+    if (['state', 'notes', 'timers', 'sessions'].includes(k)) safeData[k] = v;
+    else if (/^icon:[\w-]{1,60}$/.test(k) && typeof v === 'string' && v.startsWith('data:image/') && v.length < 3e6) safeData[k] = v;
+  }
+  const backup = {
+    betterTab: 1,
+    backup: BACKUP_VERSION,
+    exportedAt: new Date().toISOString(),
+    includes: ['modes & apps', 'widgets', 'notes', 'app icons', 'timers', 'sessions', 'automations'],
+    ...safeData,
+  };
+  const blob = new Blob([JSON.stringify(backup, null, 1)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = 'lumentab-backup.json';
@@ -1786,54 +1889,32 @@ async function resetEverything() {
     danger: true,
   }))) return;
   clearTimeout(saveTimer);
-  selfWrite = true;
-  await store.clear();
+  saveGeneration++;
+  await withLocks([STATE_LOCK, 'lumen-tab-focus', 'lumen-tab-timers', 'lumen-tab-sessions', 'lumen-tab-inbox', 'lumen-tab-notes'], () => store.clear());
+  stateBaseline = null;
+  pendingOwnState = null;
   await clearWallpapers().catch(() => {});
   await removeEngine().catch(() => {});
   location.reload();
 }
-/**
- * What a backup may restore, checked before anything is saved. Only three things come in: the
- * main state (apps, modes, widgets, settings), notes, and app icons. Everything else in the file
- * (update records, sign-ins, caches) is ignored: those belong to this computer only, and a file
- * from someone else must never be able to set them (e.g. where Update now downloads from).
- * Throws when the file isn't a usable backup, so a broken file can't leave the new tab blank.
- */
-function checkBackup(data) {
-  const obj = (v) => v && typeof v === 'object' && !Array.isArray(v);
-  if (!obj(data) || !obj(data.state)) throw new Error('not a backup');
-  const st = data.state;
-  if (!Array.isArray(st.profiles) || !st.profiles.length || st.profiles.length > 20) throw new Error('no modes');
-  for (const p of st.profiles) {
-    if (!obj(p) || typeof p.id !== 'string' || !p.id || p.id.length > 60) throw new Error('bad mode');
-    if (p.apps != null && !Array.isArray(p.apps)) throw new Error('bad apps');
-    if (p.widgets != null && !Array.isArray(p.widgets)) throw new Error('bad widgets');
-    p.apps = (p.apps || []).filter((a) => obj(a) && typeof a.id === 'string' && typeof a.url === 'string');
-    // Unknown widget types are skipped so the rest of the backup still imports.
-    p.widgets = (p.widgets || []).filter((w) => obj(w) && typeof w.id === 'string' && typeof w.type === 'string' && isKnownWidget(w.type));
-    if (typeof p.name !== 'string') p.name = p.id;
-  }
-  if (st.settings != null && !obj(st.settings)) throw new Error('bad settings');
-  if (!st.profiles.some((p) => p.id === st.activeProfile)) st.activeProfile = st.profiles[0].id;
-  const out = { state: st };
-  if (obj(data.notes) && Array.isArray(data.notes.list)) {
-    out.notes = { ...data.notes, list: data.notes.list.filter((n) => obj(n) && typeof n.id === 'string') };
-  }
-  for (const [k, v] of Object.entries(data)) {
-    if (/^icon:[\w-]{1,60}$/.test(k) && typeof v === 'string' && v.startsWith('data:image/') && v.length < 3e6) out[k] = v;
-  }
-  return out;
-}
-
 async function importBackup(file) {
   let data;
   try {
-    data = checkBackup(JSON.parse(await file.text()));
+    data = checkBackup(JSON.parse(await file.text()), isKnownWidget);
   } catch {
     uiAlert({ title: 'Can’t import this file', message: 'That file isn’t a backup from this new tab page, or it’s damaged. Choose a file made with Export.' });
     return;
   }
-  await store.set(data);
+  const ok = await uiConfirm({
+    title: 'Restore this backup?',
+    message: `This replaces your current setup with ${backupSummary(data)}. Wallpapers and the 3D engine model stay as they are.`,
+    confirmLabel: 'Restore', danger: true,
+  });
+  if (!ok) return;
+  // A restore is a fresh setup: stop any current focus lease and discard undelivered captures.
+  clearTimeout(saveTimer);
+  saveGeneration++;
+  await withLocks([STATE_LOCK, 'lumen-tab-focus', 'lumen-tab-timers', 'lumen-tab-sessions', 'lumen-tab-inbox', 'lumen-tab-notes'], () => store.set({ ...data, notes: data.notes || { list: [], current: null }, focus: null, 'lumen:inbox': [], 'lumen:auto-last': {} }));
   location.reload();
 }
 
@@ -2364,11 +2445,12 @@ async function weatherCoords() {
   if (!loc.auto) return { lat: loc.lat, lon: loc.lon, name: loc.name };
   try {
     const pos = await currentPosition();
+    pos.timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
     await store.set({ 'wx:coords': pos });
     return { ...pos, name: '' };
   } catch {
     const saved = (await store.get('wx:coords'))['wx:coords'];
-    return saved ? { ...saved, name: '' } : null;
+    return saved ? { ...saved, timezone: saved.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || '', name: '' } : null;
   }
 }
 
@@ -2424,6 +2506,7 @@ function renderLocationRow(el) {
     btn.disabled = true; btn.textContent = 'Finding you…';
     try {
       const pos = await currentPosition();   // the browser asks for permission here
+      pos.timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
       await store.set({ 'wx:coords': pos });
       state.settings.weatherLoc = { auto: true };
       save(); refreshWeather(true);
@@ -2464,7 +2547,7 @@ async function runCitySearch() {
       d.textContent = c.detail;
       b.append(d);
       b.addEventListener('click', () => {
-        state.settings.weatherLoc = { name: c.name, detail: c.detail, lat: c.lat, lon: c.lon };
+        state.settings.weatherLoc = { name: c.name, detail: c.detail, lat: c.lat, lon: c.lon, timezone: c.timezone || '' };
         box.innerHTML = '';
         $('#citySearch').value = '';
         save(); settingsUI.refresh(); refreshWeather(true);
@@ -2843,18 +2926,100 @@ async function sayUpdated() {
   setTimeout(() => { el.classList.remove('in'); setTimeout(() => el.remove(), 400); }, 5000);
 }
 
+/* ============================ new capabilities ============================ */
+
+function startFocusNow() {
+  if (sdlg.open) closeSettings(); // the settings dialog is in Chrome's top layer, above ordinary overlays
+  startFocus({ minutes: state.settings.focusMinutes, sites: state.settings.focusSites }).catch(note);
+}
+
+/** Apply one automation rule. Kept here so js/rules.js stays pure and testable. */
+function applyAutomation(action, value) {
+  if (action === 'mode') { if (state.profiles.some((p) => p.id === value)) switchMode(value); }
+  else if (action === 'night') { state.settings.night = value === 'on'; applyNight(); save(); }
+  else if (action === 'widgets') { state.settings.widgetsShown = value === 'on'; applyWidgetsShown(); save(); }
+  else if (action === 'focus') startFocusNow();
+}
+
+function paletteActions() {
+  const list = [
+    { label: 'Toggle night mode', hint: 'Dim everything', run: () => { state.settings.night = !state.settings.night; applyNight(); save(); } },
+    { label: 'Show / hide widgets', hint: 'Clear the screen', run: () => { state.settings.widgetsShown = state.settings.widgetsShown === false; applyWidgetsShown(); save(); } },
+    { label: 'Open Notes', hint: 'Your built-in notes', run: () => openNotes() },
+    { label: 'New note', hint: 'Start writing', run: () => openNotes(null, { create: true }) },
+    { label: 'Start a focus session', hint: `${state.settings.focusMinutes} minutes`, run: startFocusNow },
+    { label: 'Open Settings', hint: 'All options', run: openSettings },
+    { label: 'Add an app or widget', hint: 'The + menu', run: () => openAddSheet() },
+    { label: 'Open 3D Wallpaper Engine', hint: 'Turn a photo into a wallpaper', run: openEngine },
+  ];
+  for (const p of state.profiles) list.push({ label: `Switch to ${p.name}`, hint: 'Mode', run: () => switchMode(p.id) });
+  return list;
+}
+
+async function addAppFromPalette(raw) {
+  let url;
+  try { url = normalizeUrl(raw); } catch { return; }
+  const app = { id: uid(), name: prettyName(url).slice(0, 28), url, icon: null };
+  profile().apps.push(app);
+  save();
+  await renderDock();
+}
+
+/** Context-menu and omnibox actions land in an inbox; the page applies them to live state. */
+async function handleInbox() {
+  const n = await drainInbox(async (item) => {
+    if (item.type === 'note' && item.text) await addNote({ body: String(item.text).slice(0, 5000) });
+    else if (item.type === 'app' && item.url) await addAppFromPalette(item.url);
+  });
+  if (n) settingsUI.refresh();
+}
+
+function initCapabilities() {
+  const safe = (name, fn) => { try { fn(); } catch (e) { note(name, e); } };
+  safe('palette', () => {
+    palette = initCommandPalette({
+      enabled: () => state.settings.palette !== false && !document.body.classList.contains('focusing'),
+      getApps: () => profile().apps.filter((a) => a.builtin !== 'notes'),
+      getModes: () => state.profiles,
+      actions: paletteActions,
+      getNotes: () => listNotes(),
+      browserAllowed,
+      getTabs,
+      getBookmarks: () => getBookmarks(''),
+      openApp: (a) => { if (state.settings.appsNewTab) window.open(a.url, '_blank', 'noopener'); else location.href = a.url; },
+      openNote: (id) => openNotes(id),
+      openUrl: (u) => window.open(u, '_blank', 'noopener'),
+      activateTab: (t) => activateTab(t.id, t.windowId),
+      addApp: (raw) => addAppFromPalette(raw),
+      addNote: (text) => addNote({ body: text }),
+      searchWeb: (q) => window.open((ENGINES.find((e) => e.id === state.settings.searchEngine) || ENGINES[0]).url(encodeURIComponent(q)), '_blank', 'noopener'),
+    });
+  });
+  safe('focus ui', () => initFocusUI());
+  safe('inbox', () => handleInbox().catch(note));
+}
+
 async function boot() {
   store.remove('watch:youtube'); // Keep watching no longer supports YouTube
   store.remove('gacc:seen');     // the old Gmail-page account list (accounts now come from Gmail's feed)
-  const got = await store.get('state');
-  const firstNotes = !got.state?.notesAdded; // Notes was just added to the bar: keep that
-  state = normalize(got.state?.profiles ? got.state : freshState());
-  if (state !== got.state || firstNotes) await store.set({ state });
+  await withLock(STATE_LOCK, async () => {
+    const got = await store.get('state');
+    const original = cloneValue(got.state);
+    const firstNotes = !got.state?.notesAdded; // Notes was just added to the bar: keep that
+    state = normalize(got.state?.profiles ? got.state : freshState());
+    if (!equalValue(state, original) || firstNotes) {
+      pendingOwnState = cloneValue(state);
+      await store.set({ state });
+      pendingOwnState = null;
+    }
+    stateBaseline = cloneValue(state);
+  });
   // Load every mode's icons before widgets draw, so app folders show real icons, not letters.
   await loadIcons(state.profiles.flatMap((p) => p.apps));
   document.body.dataset.mode = state.activeProfile;
   applyTypeStyle();
   initSettings();
+  initCapabilities();
   applyWallpaper();
   applyNight();
   applyWidgetsShown();
@@ -2881,13 +3046,41 @@ async function boot() {
   };
   addEventListener('hashchange', notesFromHash);
   notesFromHash();
+  // Alt+Shift+L (or a context-menu action) opens a new tab with the palette already up.
+  const paletteFromHash = () => {
+    if (location.hash !== '#palette') return;
+    history.replaceState(null, '', location.pathname + location.search);
+    palette?.open();
+  };
+  addEventListener('hashchange', paletteFromHash);
+  paletteFromHash();
   // Keep several open tabs in sync, and pick up Prime Video progress live.
   store.onChange(async (changes) => {
+    if (changes['lumen:inbox']) handleInbox().catch(note);
     if (Object.keys(changes).some((k) => k.startsWith('watch:') && k !== 'watch:netflix-art')) renderContinue();
-    if (!changes.state || selfWrite) return;
-    const fresh = (await store.get('state')).state;
-    if (!fresh) return;
-    state = normalize(fresh);
+    if (!changes.state) return;
+    try {
+      const fresh = (await store.get('state')).state;
+      const rawFresh = cloneValue(fresh);
+      const wasCleared = !fresh?.profiles;
+      const remote = normalize(wasCleared ? freshState() : fresh);
+      if (pendingOwnState && equalValue(remote, pendingOwnState)) {
+        stateBaseline = cloneValue(remote);
+        pendingOwnState = null;
+        return;
+      }
+      if (!wasCleared && stateBaseline && equalValue(remote, stateBaseline)) return;
+      const base = stateBaseline || remote;
+      const local = cloneValue(state);
+      const merged = normalize(mergeChanged(base, local, remote));
+      const needsSave = wasCleared || !equalValue(merged, remote) || (!wasCleared && !equalValue(remote, rawFresh));
+      stateBaseline = cloneValue(remote);
+      state = merged;
+      if (needsSave) save();
+    } catch (e) {
+      note('state sync', e);
+      return;
+    }
     applyTypeStyle();
     renderContinue();
     refreshWeather();
@@ -2928,7 +3121,7 @@ function showRecovery(err) {
   });
   box.querySelector('[data-k="fresh"]').addEventListener('click', async () => {
     const old = (await store.get('state').catch(() => ({}))).state;
-    await store.set({ 'broken:state': old ?? null, state: freshState() });
+    await withLock(STATE_LOCK, () => store.set({ 'broken:state': old ?? null, state: freshState() }));
     location.reload();
   });
   document.body.append(box);

@@ -65,6 +65,7 @@ export async function searchCities(query) {
     detail: [x.admin1, x.country].filter(Boolean).join(', '),
     lat: x.latitude,
     lon: x.longitude,
+    timezone: x.timezone || '',
   }));
 }
 

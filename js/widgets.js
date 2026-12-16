@@ -10,8 +10,8 @@
 //     { label, text: true, get(), set(v) }     a text field
 //     { label, run() }                         a button (closes the menu)
 // Every widget uses the same four sizes on one grid. Do not invent a new width.
-//   2×2 small square, 2×4 wide (4 cells across, 2 down), 4×4 large square, 6×4 extra wide.
-// 8×4 would cover the clock on a laptop, so the widest is 6×4.
+//   2×2 small square, 2×4 tall rectangle, 4×2 wide rectangle, 4×4 large square.
+// The largest is four cells across, leaving the clock clear on a laptop.
 // A 2×2 is about a fifth of the window's height, and the gap is a tenth of that.
 // Widgets snap to the grid unless "Move widgets freely" is on in Settings.
 // api: { save(), setCount(text), settings(), apps }
@@ -20,6 +20,8 @@ import * as P from './pinterest.js';
 import { extraWidgets } from './widgets-more.js';
 import { teamWidgets } from './team-widgets.js';
 import { googleWidgets } from './google-widget.js';
+import { browserWidgets } from './widgets-browser.js';
+import { productivityWidgets } from './widgets-productivity.js';
 import { fmtTime, use24 } from './timefmt.js';
 import { tidyHints } from './settings-ui.js';
 
@@ -646,7 +648,7 @@ export const WIDGET_TYPES = {
 /* ---------- Pinterest ---------- */
 const pinMemo = new Map(); // widget id -> last pins, so a settings change redraws instantly
 
-Object.assign(WIDGET_TYPES, extraWidgets, teamWidgets, googleWidgets);
+Object.assign(WIDGET_TYPES, extraWidgets, teamWidgets, googleWidgets, browserWidgets, productivityWidgets);
 
 WIDGET_TYPES.pinterest = {
   name: 'Pinterest',

@@ -2,6 +2,7 @@
 import { note } from './quiet-errors.js'; // first: keeps handled failures off chrome://extensions
 import * as ort from '../vendor/ort/ort.wasm.min.mjs';
 import * as store from './store.js';
+import { withLock } from './locks.js';
 import {
   engineInstalled, downloadEngine, loadModelBytes, putWallpaper, removeEngine, MODEL_SIZE_MB,
 } from './wallstore.js';
@@ -559,17 +560,19 @@ $('#saveBtn').addEventListener('click', async () => {
       clockTop: +$('#clockTop').value,
       clockFade: +$('#clockFade').value, // brought back when you pick this wallpaper again
     });
-    // Set it as the current wallpaper (read fresh so other changes aren't overwritten).
-    const { state } = await store.get('state');
-    const mode = state?.profiles?.find((p) => p.id === state.activeProfile);
-    if (mode) {
-      mode.wallpaper = id;            // wallpapers are per mode (Chill / Work)
-      // Colour, fade and position stay with this wallpaper (see wallClocks in app.js).
-      const look = { clockColor, clockCustom, clockFade: +$('#clockFade').value, top: +$('#clockTop').value };
-      mode.wallClocks = { ...(mode.wallClocks || {}), [id]: { ...(mode.wallClocks?.[id] || {}), ...look } };
-      Object.assign(state.settings, look);
-      await store.set({ state });
-    }
+    // Set it as the current wallpaper under the same cross-context lock as app.js and the worker.
+    await withLock('lumen-tab-state', async () => {
+      const { state } = await store.get('state');
+      const mode = state?.profiles?.find((p) => p.id === state.activeProfile);
+      if (mode) {
+        mode.wallpaper = id;            // wallpapers are per mode (Chill / Work)
+        // Colour, fade and position stay with this wallpaper (see wallClocks in app.js).
+        const look = { clockColor, clockCustom, clockFade: +$('#clockFade').value, top: +$('#clockTop').value };
+        mode.wallClocks = { ...(mode.wallClocks || {}), [id]: { ...(mode.wallClocks?.[id] || {}), ...look } };
+        Object.assign(state.settings, look);
+        await store.set({ state });
+      }
+    });
     $('#savedMsg').hidden = false;
     tellParent('lumen-engine-saved');
   } catch (e) {

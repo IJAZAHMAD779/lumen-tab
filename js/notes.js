@@ -1,6 +1,10 @@
 // Notes: a small built-in notes app that opens as an overlay over the new tab.
 // Notes live in storage under 'notes' and are shared by every mode.
 import * as store from './store.js';
+import { withLock } from './locks.js';
+import { cloneValue, equalValue } from './state-merge.js';
+import { mergeNotes } from './notes-merge.js';
+import { note as reportError } from './quiet-errors.js';
 import { uiConfirm } from './ui-dialog.js';
 import { measure, play, reducedMotion } from './motion.js';
 import { fmtTime } from './timefmt.js';
@@ -13,24 +17,60 @@ const uid = () => Math.random().toString(36).slice(2, 10);
 export const NOTES_ICON = new URL('../assets/notes-icon.svg', import.meta.url).href;
 export const NOTES_LOGO = NOTES_ICON;
 
-let panel, data = { list: [], current: null }, loaded = false, saveT;
+let panel, data = { list: [], current: null }, notesBaseline = null, pendingOwnNotes = null;
+let loaded = false, saveT, notesGeneration = 0;
+
+function asNotes(value) {
+  return {
+    list: Array.isArray(value?.list) ? value.list.filter((n) => n && typeof n === 'object' && !Array.isArray(n)) : [],
+    current: typeof value?.current === 'string' ? value.current : null,
+  };
+}
 
 async function load() {
   if (loaded) return;
-  data = (await store.get(KEY))[KEY] || data;
-  data.list = data.list || [];
+  data = asNotes((await store.get(KEY))[KEY]);
+  notesBaseline = cloneValue(data);
   loaded = true;
 }
+
 function persist(now = false) {
   clearTimeout(saveT);
-  const go = () => store.set({ [KEY]: data });
+  const generation = ++notesGeneration;
+  const go = async () => {
+    try {
+      await withLock('lumen-tab-notes', async () => {
+        const local = cloneValue(data);
+        const remote = asNotes((await store.get(KEY))[KEY]);
+        const merged = mergeNotes(notesBaseline || remote, local, remote);
+        pendingOwnNotes = cloneValue(merged);
+        await store.set({ [KEY]: merged });
+        notesBaseline = cloneValue(merged);
+        pendingOwnNotes = null;
+        if (generation === notesGeneration) data = merged;
+      });
+    } catch (e) {
+      pendingOwnNotes = null;
+      reportError('notes save', e);
+    }
+  };
   if (now) return go();
-  saveT = setTimeout(go, 350);
+  saveT = setTimeout(() => { go(); }, 350);
 }
 export { titleOf, snippetOf, when };
 
 /** Notes for the widget: starred first, then the newest. */
 export async function listNotes() { await load(); return ordered(); }
+
+/** Create a note without opening the overlay (command palette, quick capture, context menu). */
+export async function addNote({ title = '', body = '' } = {}) {
+  await load();
+  const n = { id: uid(), title: String(title).slice(0, 200), body: String(body).slice(0, 10000), at: Date.now() };
+  data.list.unshift(n);
+  data.current = n.id;
+  await persist(true);
+  return n;
+}
 // Starred notes stay on top; otherwise the order notes were last edited.
 const ordered = () => [...data.list.filter((n) => n.star), ...data.list.filter((n) => !n.star)];
 
@@ -252,8 +292,20 @@ export function close() {
 // Another tab changed the notes: pick it up next time (or now, if open and not typing).
 store.onChange?.((changes) => {
   if (!changes[KEY] || !loaded) return;
+  const remote = asNotes(changes[KEY].newValue);
+  if (pendingOwnNotes && equalValue(remote, pendingOwnNotes)) {
+    notesBaseline = cloneValue(remote);
+    pendingOwnNotes = null;
+    return;
+  }
+  if (notesBaseline && equalValue(remote, notesBaseline)) return;
+  const base = notesBaseline || remote;
+  const local = cloneValue(data);
+  const merged = mergeNotes(base, local, remote);
+  const needsSave = !equalValue(merged, remote);
+  notesBaseline = cloneValue(remote);
+  data = merged;
+  if (needsSave) persist(true);
   const typing = panel && !panel.hidden && panel.contains(document.activeElement) && document.activeElement.matches('input, textarea');
-  if (typing) return;
-  data = changes[KEY].newValue || { list: [], current: null };
-  if (panel && !panel.hidden) draw();
+  if (!typing && panel && !panel.hidden) draw();
 });

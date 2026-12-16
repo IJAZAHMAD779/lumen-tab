@@ -14,8 +14,8 @@ OUT="${1:-LumenTab.zip}"
 # Everything the extension needs at runtime, plus documentation and legal notices.
 FILES=(
   manifest.json
-  newtab.html engine.html
-  styles.css engine.css
+  newtab.html engine.html focus.html
+  styles.css engine.css features.css
   README.md LICENSE THIRD_PARTY_NOTICES.md
   js assets vendor/ort
 )
