@@ -40,7 +40,7 @@ You open a new tab dozens of times a day — usually for a split second on the w
 
 - **Calm by default.** The page feels like looking out a window, not at a dashboard. Everything that isn't the picture and the time stays small, soft and out of the way until you need it.
 - **Yours, not ours.** Your apps, your wallpapers, your layout. Chill and Work modes let the same browser feel different at 11 pm on a Sunday and 10 am on a Monday.
-- **Private by default.** No account, no analytics, no telemetry, no remote code. Settings, notes and watch history live in your browser and never leave it. Even the 3D wallpaper engine runs on your own machine.
+- **Private by default.** No account, no analytics, no telemetry, no remote code. Your settings, notes, timers and other local data stay in your browser and never leave it. Even the 3D wallpaper engine runs on your own machine.
 - **Fast and light.** Plain HTML, CSS and ES modules. No framework, no bundler, no build step, so a new tab opens instantly.
 
 ## Feature tour
@@ -50,18 +50,33 @@ You open a new tab dozens of times a day — usually for a split second on the w
 | Control | What it does |
 |---|---|
 | Clock & date | Large type behind the hills; 12/24-hour time, size, weight, fade, position and colour all adjustable. A small clock can live in the top bar instead. |
-| Wallpapers | Four built-in scenes, each with its own clock position, fade and palette. Custom photos supported. |
+| Wallpapers | Fourteen built-in depth scenes with foreground cut-outs and thumbnails; clock placement and fade are tuned per scene where needed. Custom photos supported. |
 | Readability | Clock colours are picked from the wallpaper; text turns dark automatically on light images. |
 | Night mode | Dims the whole screen for late evenings. |
 | Blur | Adjustable wallpaper blur, independent per mode. |
 
-<p align="center">
-  <img src="assets/wallpaper-dusk-thumb.jpg" alt="Dusk" width="160">
-  <img src="assets/wallpaper-glen-thumb.jpg" alt="Glen" width="160">
-  <img src="assets/wallpaper-mist-thumb.jpg" alt="Mist" width="160">
-  <img src="assets/wallpaper-thumb.jpg" alt="Mountains" width="160">
-</p>
-<p align="center"><sub>Built-in wallpapers: Dusk · Glen · Mist · Mountains</sub></p>
+<table align="center">
+  <tr>
+    <td align="center"><img src="assets/wallpaper-aurora-thumb.jpg" alt="Aurora" width="150"><br>Aurora</td>
+    <td align="center"><img src="assets/wallpaper-alpenglow-thumb.jpg" alt="Alpenglow" width="150"><br>Alpenglow</td>
+    <td align="center"><img src="assets/wallpaper-redwood-thumb.jpg" alt="Redwood" width="150"><br>Redwood</td>
+    <td align="center"><img src="assets/wallpaper-canyon-thumb.jpg" alt="Canyon" width="150"><br>Canyon</td>
+    <td align="center"><img src="assets/wallpaper-coast-thumb.jpg" alt="Sea Glass" width="150"><br>Sea Glass</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="assets/wallpaper-sakura-thumb.jpg" alt="Sakura" width="150"><br>Sakura</td>
+    <td align="center"><img src="assets/wallpaper-lavender-thumb.jpg" alt="Lavender" width="150"><br>Lavender</td>
+    <td align="center"><img src="assets/wallpaper-fjord-thumb.jpg" alt="Fjord" width="150"><br>Fjord</td>
+    <td align="center"><img src="assets/wallpaper-winter-thumb.jpg" alt="Winter" width="150"><br>Winter</td>
+    <td align="center"><img src="assets/wallpaper-solstice-thumb.jpg" alt="Solstice" width="150"><br>Solstice</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="assets/wallpaper-dusk-thumb.jpg" alt="Dusk" width="150"><br>Dusk</td>
+    <td align="center"><img src="assets/wallpaper-glen-thumb.jpg" alt="Glen" width="150"><br>Glen</td>
+    <td align="center"><img src="assets/wallpaper-mist-thumb.jpg" alt="Mist" width="150"><br>Mist</td>
+    <td align="center"><img src="assets/wallpaper-thumb.jpg" alt="Mountains" width="150"><br>Mountains</td>
+  </tr>
+</table>
 
 ### 3D Wallpaper Engine
 
@@ -84,7 +99,7 @@ Floating widgets drag anywhere and snap to a shared grid along the left and righ
 
 **Productivity:** To-do · Notes · Sticky note · Pomodoro · Calendar · Events · World clock · App folder
 **Information:** Weather (Open-Meteo, no API key) · GitHub contributions · Pinterest · Gmail accounts
-**Teams:** GitLab · Jira · Keep watching (Netflix, Prime Video, Hotstar / JioHotstar)
+**Teams:** GitLab · Jira
 
 Each widget has its own gear menu, and every widget can be resized or removed independently.
 
@@ -190,7 +205,6 @@ lumen-tab/
 │   ├── engine.js             # depth inference, cut-out editing, wallpaper saving
 │   ├── updater.js            # in-place updater (File System Access API)
 │   ├── updates.js           # once-a-day release check
-│   ├── watch-*.js            # streaming-site content scripts
 │   └── ...                   # store, icons, weather, search, palette, dialogs
 ├── assets/                    # wallpapers, icons, logo, webfonts
 ├── vendor/ort/                # ONNX Runtime Web 1.31.1 (MIT, see notices)
@@ -205,7 +219,6 @@ lumen-tab/
 ### Architecture
 
 - **Manifest V3** extension: a service worker (`js/background.js`, owning alarms, focus rules, the omnibox, context menus and the global hotkey) plus a `chrome_url_overrides.newtab` page.
-- **Content scripts** on Prime Video / Amazon Video, Netflix and Hotstar domains remember the last-watched title and artwork for the *Keep watching* widget.
 - **Storage:** `chrome.storage.local` for settings, timers, focus state, notes and sessions; IndexedDB for wallpapers, the depth model and the saved install-folder handle. Web Locks serialize page/worker writes to shared keys, and state/note updates merge independent edits. The worker stores absolute timestamps, so it can be killed and restarted safely.
 - **Rendering:** vanilla ES modules loaded directly by the browser. No transpilation, no dependencies to install.
 - **CSP:** `script-src 'self' 'wasm-unsafe-eval'` — no inline or remote scripts.

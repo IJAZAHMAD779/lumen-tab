@@ -97,6 +97,58 @@ body.focusing .upd-note, body.focusing .engine-overlay, body.focusing .tip { opa
 .tw-add input { flex: 1; min-width: 0; width: 50px; }
 .tw-add button { border: 0; border-radius: 8px; padding: 6px 10px; background: rgba(127,127,127,.3); color: inherit; cursor: pointer; font: 600 11px Inter, system-ui, sans-serif; }
 
+/* New widget fields follow the widget's look instead of the browser's white controls. */
+.widget {
+  --feature-field-bg: rgba(255,255,255,.075);
+  --feature-field-border: rgba(255,255,255,.16);
+  --feature-field-focus: rgba(159,227,232,.68);
+}
+.widget.bg-dark {
+  --feature-field-bg: rgba(255,255,255,.11);
+  --feature-field-border: rgba(255,255,255,.21);
+}
+.widget.bg-clear {
+  --feature-field-bg: rgba(8,12,14,.62);
+  --feature-field-border: rgba(255,255,255,.3);
+}
+.widget :is(.bw-filter, .bw-name, .bw-sel, .sn-add input, .tw-add input) {
+  box-sizing: border-box;
+  border: 1px solid var(--feature-field-border);
+  border-radius: 8px;
+  outline: none;
+  background-color: var(--feature-field-bg);
+  color: inherit;
+  color-scheme: dark;
+}
+.widget :is(.bw-filter, .bw-name, .sn-add input, .tw-add input):focus-visible,
+.widget .bw-sel:focus-visible {
+  outline: none;
+  border-color: var(--feature-field-focus);
+  box-shadow: 0 0 0 2px rgba(159,227,232,.2);
+}
+.widget :is(.bw-filter, .bw-name, .sn-add input)::placeholder { color: inherit; opacity: .48; }
+.widget .bw-filter::-webkit-search-cancel-button { filter: invert(1); opacity: .55; }
+.widget .bw-sel {
+  min-width: 0;
+  flex: 1;
+  padding: 5px 30px 5px 9px;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='12' height='12'%3E%3Cpath fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round' d='M7 10l5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+  cursor: pointer;
+}
+.widget .bw-sel option { background: #14191b; color: #f2f6f7; }
+.widget .sn-add input { min-width: 0; }
+.widget .tw-add input {
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  padding: 5px 8px;
+  font: 500 11px Inter, system-ui, sans-serif;
+}
+
 /* ---------------- automation rules ---------------- */
 .auto { display: flex; flex-direction: column; gap: 10px; }
 .auto-list { display: flex; flex-direction: column; gap: 8px; }

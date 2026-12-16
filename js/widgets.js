@@ -24,6 +24,7 @@ import { browserWidgets } from './widgets-browser.js';
 import { productivityWidgets } from './widgets-productivity.js';
 import { fmtTime, use24 } from './timefmt.js';
 import { tidyHints } from './settings-ui.js';
+import { fitGridUnit, gridDepth } from './widget-layout.js';
 
 // Widgets have no name heading unless their type asks for one (showName: true, e.g. To-do).
 // A type with its own switch (ownName, e.g. App folder) lets each widget choose.
@@ -39,9 +40,7 @@ const CELLS = { '2x2': [2, 2], '2x4': [2, 4], '4x2': [4, 2], '4x4': [4, 4], '6x4
 // get a fixed 14 columns, so widgets aren't squeezed. Wider screens fit as many as before.
 const LAPTOP_W = 1600;
 const LAPTOP_COLS = 14;
-// Widget space per mode is capped at the whole widget area of this screen with Keep watching
-// off (see capacity()). Keep watching never counts against it: when it's on, it only takes rows
-// from the bottom, and it can't be turned on while widgets fill those rows.
+// Widget space per mode is capped at the available widget area on this screen (see capacity()).
 const FULL_TEXT = 'Widget space is full. Remove a widget to add another';
 const cellCount = (w) => { const [a, d] = CELLS[w.size] || CELLS['4x2']; return a * d; };
 const usedCells = (list, except) => list.reduce((n, x) => n + (x === except ? 0 : cellCount(x)), 0);
@@ -1028,8 +1027,8 @@ function fmtHrs(min) {
 export const isKnownWidget = (type) => typeof type === 'string' && Object.hasOwn(WIDGET_TYPES, type);
 
 export function createWidgetLayer({ layer, getList, save, getBounds, getSettings, apps, modes }) {
-  // The area widgets may occupy: below the mode switcher, above the cards and bar.
-  const bounds = (opts) => (getBounds ? getBounds(opts) : { left: 8, top: 8, right: innerWidth - 8, bottom: innerHeight - 8 });
+  // The area widgets may occupy: below the mode switcher and above the dock.
+  const bounds = () => (getBounds ? getBounds() : { left: 8, top: 8, right: innerWidth - 8, bottom: innerHeight - 8 });
   function clampTo(x, y, w, h) {
     const b = bounds();
     return {
@@ -1043,16 +1042,15 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
 
   /* ---------- the grid ---------- */
   const gridOn = () => !getSettings?.()?.widgetsFree;
-  const cellsOf = (w, size = w.size) => CELLS[size] || CELLS['4x2'];
+  const cellsOf = (w, size = w.size) => CELLS[LEGACY_SIZE[size] || size] || CELLS['4x2'];
   const cellsEl = document.createElement('div');
   cellsEl.className = 'w-grid';
   const slot = document.createElement('div');
   slot.className = 'w-slot';
   free.before(cellsEl, slot); // under the widgets
   let gridKey = '';
-  // The grid is sized for the whole screen, not the window, so widgets keep their size and spot
-  // when the window is resized. A narrower window shows part of it (scroll sideways for the rest);
-  // a shorter one cuts it off above the bar. Both cut edges fade out.
+  // The grid keeps cell positions stable where possible, but scales to the visible widget area
+  // when the window is narrower or shorter so saved large widgets stay on-screen.
   let scrollX = 0;
   let view = { left: 0, right: innerWidth, bottom: innerHeight, maxX: 0 };
   const hbar = document.createElement('div');
@@ -1104,33 +1102,34 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
     }
     return true;
   }
-  // How many cells the widget area holds on this screen, as if Keep watching were off.
+  // How many cells the widget area holds on this screen.
   function capacity() {
-    const m = measure(bounds({ noWatch: true }));
+    const m = measure(bounds());
     return m.fitAcross * Math.max(2, m.rows);
   }
-  function grid() {
+  function grid(minimumSize = null) {
     const b = bounds();
-    const { viewW, ratioX, ratioY, fitAcross, fullUnit, rows } = measure(b);
-    // Never smaller than the widgets already placed (e.g. after moving to a smaller screen),
-    // so nothing is pushed on top of anything else; the extra just scrolls.
+    const { viewW, ratioX, ratioY, fitAcross, fullUnit } = measure(b);
+    const viewH = b.bottom - b.top;
+    const visibleRows = Math.floor((viewH + fullUnit * ratioY) / (fullUnit * (1 + ratioY)));
+    // Keep saved positions where possible; rows for the available area and tallest widget ensure
+    // old large sizes and a newly requested size fit after a resize.
     let needX = 0, needY = 0;
     if (gridOn()) for (const x of getList()) {
       if (x.gx == null) continue;
       const [cw, ch] = cellsOf(x);
       needX = Math.max(needX, x.gx + cw); needY = Math.max(needY, x.gy + ch);
     }
-    const down = Math.max(2, rows, needY);
+    const itemHeights = getList().map((x) => cellsOf(x)[1]);
+    const minimumHeight = minimumSize ? cellsOf({ size: minimumSize })[1] : 0;
+    const down = gridDepth(visibleRows, [needY, ...itemHeights, minimumHeight]);
     // Widgets placed on a wider grid (another screen, or before laptops got 14 columns) move in
     // to fit when they can; only when they can't does the grid stay wider and scroll sideways.
     const across = needX <= fitAcross || packs(fitAcross, down) ? fitAcross
       : Math.max(fitAcross, Math.min(needX, fitAcross * 2));
-    // A smaller window shrinks the whole grid to fit, both ways, keeping every widget's spot.
-    // Only once a 2×2 would drop below ~140px does it stop shrinking and get cut off instead.
-    const fitW = viewW / (across + (across - 1) * ratioX);
-    const fitH = (b.bottom - b.top) / (down + (down - 1) * ratioY);
-    const MIN = 140 / (2 + ratioX);
-    const unit = Math.max(Math.min(fullUnit, fitW, fitH), Math.min(fullUnit, MIN));
+    // Scale to the smaller viewport dimension instead of enforcing a minimum that can push
+    // 4×4 widgets below the dock or beyond the side of a short, narrow window.
+    const unit = fitGridUnit({ fullUnit, viewW, viewH: b.bottom - b.top, across, down, ratioX, ratioY });
     const gap = unit * ratioX, gapY = unit * ratioY; // between columns, between rows
     layer.style.setProperty('--wu', unit + 'px');
     layer.style.setProperty('--wg', gap + 'px');
@@ -1297,8 +1296,8 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
   // Size changes from the gear menu. False when the bigger size has no room.
   function resizeTo(w, size) {
     if (usedCells(getList(), w) + cellCount({ size }) > Math.max(capacity(), usedCells(getList()))) { showNoRoom(FULL_TEXT); return false; }
-    if (!gridOn()) { w.size = size; return true; }
-    const g = grid();
+    if (!gridOn()) { w.size = size; grid(size); return true; }
+    const g = grid(size);
     const p = spotFor(g, w, size);
     if (!p) { showNoRoom(); return false; }
     w.size = size; w.gx = p.x; w.gy = p.y;
@@ -2103,7 +2102,7 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
     if (spec.hideName) w.showName = false;
     applySize(w);
     if (usedCells(list) + cellCount(w) > capacity()) return showNoRoom(FULL_TEXT);
-    const g = grid();
+    const g = grid(w.size);
     const [cw, ch] = cellsOf(w);
     const visRight = Math.min(g.across, Math.floor((scrollX + view.viewW + g.gap) / g.pitch));
     const p = nearestSpot(g, takenBy(list), Math.max(0, visRight - cw), 0, cw, ch);
@@ -2118,19 +2117,6 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
     el?.querySelector('input')?.focus();
   }
 
-  // Would every widget still fit if the widget area ended at `bottom` (px from the top)?
-  // Used before turning on Keep watching, which takes room from the bottom of the area.
-  function fitsAbove(bottom) {
-    const list = getList();
-    if (!list.length) return true;
-    if (!gridOn()) {
-      for (const el of mounted.values()) if (el.isConnected && el.getBoundingClientRect().bottom > bottom + 1) return false;
-      return true;
-    }
-    const { rows } = measure({ ...bounds(), bottom });
-    return list.every((w) => w.gx == null || w.gy + cellsOf(w)[1] <= Math.max(2, rows));
-  }
-
-  return { render, add, fitsAbove, reset: () => { for (const el of mounted.values()) el.remove(); mounted.clear(); render(); } };
+  return { render, add, reset: () => { for (const el of mounted.values()) el.remove(); mounted.clear(); render(); } };
 }
 

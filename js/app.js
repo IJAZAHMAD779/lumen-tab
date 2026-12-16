@@ -31,6 +31,7 @@ import { mountAutomations } from './automations.js';
 import { initFocusUI, startFocus } from './focus.js';
 import { mountHealth, refreshHealth } from './health.js';
 import { drainInbox, getTabs, getBookmarks, browserAllowed, activateTab } from './browser-api.js';
+import { BUILTINS, BUILTIN_WALLPAPER_IDS } from './wallpaper-catalog.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -46,13 +47,8 @@ const DEFAULT_SETTINGS = {
   barScale: 100,       // % size of the app bar and its icons
   showAdvanced: false,
   widgetsShown: true,      // top-right button shows / hides widgets
-  searchOn: true,          // search bar above the bar / Keep watching
+  searchOn: true,          // search bar above the bar
   searchEngine: 'google',  // last service used in the search bar
-  watchOn: true,           // Keep watching row; off gives widgets more room
-  watchInWork: false,      // Keep watching also in Work mode
-  continueWatching: true, // Keep watching: Prime Video
-  watchNetflix: true,      // Keep watching: Netflix
-  watchHotstar: true,      // Keep watching: JioHotstar
   modesOn: true,           // false = one mode: no Chill/Work switcher
   splitModes: false,       // "Separate setups": Chill and Work keep their own settings
   updateCheck: true,       // once a day, ask GitHub whether a newer Lumen Tab is out
@@ -69,16 +65,6 @@ const DEFAULT_SETTINGS = {
   focusMinutes: 25,        // default focus session length
   focusSites: [],           // domains paused during a focus session
 };
-
-// Services that can show a "Keep watching" card. To add one: a content-script
-// adapter (js/watch-<id>.js) plus an entry here.
-const WATCH_SERVICES = [
-  { id: 'prime', name: 'Prime Video', setting: 'continueWatching', color: '#1399ff', match: /primevideo\.com|amazon\.[a-z.]+\/(gp\/video|prime)/i },
-  { id: 'netflix', name: 'Netflix', setting: 'watchNetflix', color: '#e50914', match: /netflix\.com/i },
-  { id: 'hotstar', name: 'JioHotstar', setting: 'watchHotstar', color: '#1f6fe5', match: /hotstar\.com/i },
-];
-const watchKey = (id) => 'watch:' + id;
-
 
 // The clock belongs to the wallpaper on each mode. profile.wallClocks[wallpaperId] keeps
 // position (`top`), the CLOCK_KEYS, and whether the date shows. Switching pictures
@@ -127,6 +113,12 @@ const SHARED_KEYS = ['searchEngine', 'searchApps', 'searchNewTab', 'searchRememb
 function normalize(st) {
   st = migrateState(migrate(st));
   st.settings = { ...DEFAULT_SETTINGS, ...st.settings };
+  st.modeSettings = st.modeSettings && typeof st.modeSettings === 'object' ? st.modeSettings : {};
+  // Drop settings left behind by the removed streaming progress feature, including separate mode copies.
+  for (const settings of [st.settings, ...Object.values(st.modeSettings)]) {
+    if (!settings || typeof settings !== 'object') continue;
+    for (const key of ['watchOn', 'watchInWork', 'continueWatching', 'watchNetflix', 'watchHotstar']) delete settings[key];
+  }
   // "No location" used to mean "my location": keep that for anyone who already had weather on.
   if (!st.wxLocSet) {
     if (st.settings.weatherOn && !st.settings.weatherLoc) st.settings.weatherLoc = { auto: true };
@@ -142,10 +134,10 @@ function normalize(st) {
     for (const a of p.apps) if (a.builtin === 'notes') a.url = NOTES_URL; // the extension's address can change
   }
   st.notesAdded = true;
-  // The search bar and Keep watching show or hide per mode (from the old shared switches).
+  // Search visibility is kept per mode; remove the retired per-mode streaming switch.
   for (const p of st.profiles) {
     if (p.showSearch === undefined) p.showSearch = st.settings.searchOn !== false;
-    if (p.showWatch === undefined) p.showWatch = st.settings.watchOn !== false && (p.id !== 'work' || !!st.settings.watchInWork);
+    delete p.showWatch;
   }
   // Older versions had one wallpaper for everything.
   const legacyWall = st.settings.wallpaper;
@@ -166,7 +158,6 @@ function normalize(st) {
   }
   // Which settings sections are open stays in this tab. A new tab starts with them closed.
   delete st.settings.openSections;
-  st.modeSettings = st.modeSettings || {};
   for (const ms of Object.values(st.modeSettings)) delete ms.openSections;
   // Older saves kept one clock per mode. That clock stays with the wallpaper it was set on.
   for (const p of st.profiles) {
@@ -399,9 +390,8 @@ function moveThumb(animate = true) {
 }
 
 const modesOn = () => state.settings.modesOn !== false;
-// Per-mode switches: the search bar and Keep watching can be hidden in one mode and shown in another.
+// The search bar can be hidden in one mode and shown in another.
 const searchShown = () => profile().showSearch !== false;
-const watchShown = () => profile().showWatch !== false;
 
 function renderProfiles() {
   const nav = $('#profiles');
@@ -537,7 +527,6 @@ async function switchMode(id) {
   widgets.reset();
   requestAnimationFrame(() => widgetLayer.classList.remove('mode-out'));
   await renderDock();
-  await renderContinue();
   track.scrollLeft = 0;
   glideDockWidth(fromW);
   if (sdlg.open) settingsUI.refresh();
@@ -676,7 +665,7 @@ async function renderDock() {
 
   const animate = booted && !switching;
   const fromW = dock.getBoundingClientRect().width;
-  const tiles = () => [...track.children, searchEl, continueEl];
+  const tiles = () => [...track.children, searchEl];
   const tileKey = (el) => el.dataset.id || el.id || el.className;
   const before = animate ? measure(tiles(), tileKey) : null;
 
@@ -1444,7 +1433,6 @@ const ICON = {
   clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></svg>',
   search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l4.5 4.5"/></svg>',
   bar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><rect x="3" y="14" width="18" height="6" rx="2.5"/><rect x="5" y="4" width="5" height="5" rx="1.5"/><rect x="14" y="4" width="5" height="5" rx="1.5"/></svg>',
-  watch: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><rect x="3" y="5" width="18" height="12" rx="2.5"/><path d="M10 9l4 2-4 2z" fill="currentColor"/><path d="M8 20h8" stroke-linecap="round"/></svg>',
   weather: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="8.5" cy="8" r="3"/><path d="M8.5 2.5v1M3 8h1M4.6 4.1l.7.7"/><path d="M8 19h9.5a3.5 3.5 0 0 0 .3-7 5 5 0 0 0-9.6 1.2A2.9 2.9 0 0 0 8 19z"/></svg>',
   modes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="10" rx="5"/><circle cx="16" cy="12" r="3" fill="currentColor"/></svg>',
   about: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5"/><circle cx="12" cy="7.8" r=".6" fill="currentColor"/></svg>',
@@ -1629,40 +1617,6 @@ const SETTINGS = [
     ],
   },
   {
-    id: 'watching',
-    title: 'Keep watching',
-    icon: ICON.watch,
-    summary: () => {
-      if (!watchShown()) return modesOn() ? `Off in ${profile().name}` : 'Off';
-      const on = WATCH_SERVICES.filter((svc) => state.settings[svc.setting] !== false).map((svc) => svc.name);
-      return on.length ? on.join(', ') : 'Off';
-    },
-    items: [
-      {
-        type: 'toggle', label: 'Show Keep watching',
-        hint: () => (modesOn() ? `Just for ${profile().name} mode` : 'Pick up shows where you left off'),
-        get: () => watchShown(),
-        set: (v) => {
-          // Keep watching takes room from the bottom of the widget area: refuse while widgets fill it.
-          if (v && !roomForWatch()) {
-            uiAlert({ title: 'No room for Keep watching', message: 'Your widgets fill the space Keep watching needs. Remove some widgets to turn on Keep watching.' });
-            return;
-          }
-          profile().showWatch = v; save();
-        },
-        onChange: () => renderContinue(),
-      },
-    ].concat(WATCH_SERVICES.map((svc) => ({
-      type: 'toggle', key: svc.setting, label: svc.name, advanced: true, when: () => watchShown(),
-      hint: {
-        prime: 'Your last show with time left',
-        netflix: 'Artwork appears once you’ve browsed Netflix in this browser',
-        hotstar: 'Best effort: JioHotstar’s pages change often',
-      }[svc.id],
-      onChange: async (on) => { if (!on) await store.remove(watchKey(svc.id)); renderContinue(); },
-    }))),
-  },
-  {
     id: 'weather',
     title: 'Weather',
     icon: ICON.weather,
@@ -1692,7 +1646,7 @@ const SETTINGS = [
       {
         type: 'toggle', key: 'modesOn', label: 'Mode switcher',
         hint: () => (modesOn() ? 'Switch between Chill, Work and any extra modes from the top left' : `Off: one mode, using your ${profile().name} apps and wallpaper`),
-        onChange: () => { renderProfiles(); syncAdvanced(); renderContinue(); applyWallpaper(); },
+        onChange: () => { renderProfiles(); syncAdvanced(); applyWallpaper(); },
       },
       {
         type: 'custom', advanced: true, when: modesOn,
@@ -2008,14 +1962,8 @@ function renderModeList() {
 
 /* ============================ wallpaper ============================ */
 
-// Built-in wallpapers. fg: a cut-out picture drawn over the clock; mask: the same photo again,
-// cut to the mask's shape (white = in front of the clock).
-const BUILTINS = {
-  builtin: { name: 'Mountains', bg: 'assets/wallpaper.jpg', fg: 'assets/wallpaper-fg.webp', thumb: 'assets/wallpaper-thumb.jpg' },
-  dusk: { name: 'Dusk', bg: 'assets/wallpaper-dusk.jpg', fg: 'assets/wallpaper-dusk-fg.webp', thumb: 'assets/wallpaper-dusk-thumb.jpg', clockTop: 20, clockFade: 30 },
-  glen: { name: 'Glen', bg: 'assets/wallpaper-glen.jpg', fg: 'assets/wallpaper-glen-fg.webp', thumb: 'assets/wallpaper-glen-thumb.jpg', clockTop: 13.5, clockFade: 20 },
-  mist: { name: 'Mist', bg: 'assets/wallpaper-mist.jpg', fg: 'assets/wallpaper-mist-fg.webp', thumb: 'assets/wallpaper-mist-thumb.jpg', clockTop: 10, clockFade: 20 },
-};
+// Built-in records are kept in wallpaper-catalog.js so the chooser and tests share one source.
+// Each depth wallpaper has a cut-out foreground layer drawn over the clock.
 const DEFAULT_CLOCK_TOP = 14; // vh
 let currentWallRec = null;    // the saved record of the wallpaper on screen (null = built-in)
 
@@ -2062,7 +2010,7 @@ const loadImg = (el, src) => new Promise((resolve) => {
   el.src = src;
 });
 
-// Text that sits right on the wallpaper (date, clock, "Keep watching") turns dark when the
+// Text that sits right on the wallpaper (date and clock) turns dark when the
 // picture behind it is light, so it stays readable on a white or pale wallpaper.
 function readWallBrightness() {
   try {
@@ -2083,7 +2031,6 @@ function readWallBrightness() {
       return sum / (d.length / 4);
     };
     document.body.classList.toggle('wall-light-top', band(0.05, 0.55) > 0.68);   // date and clock
-    document.body.classList.toggle('wall-light-bottom', band(0.62, 0.86) > 0.68); // Keep watching label
     applyClockColor();
   } catch { /* a picture we can't read: keep the usual white text */ }
 }
@@ -2288,7 +2235,7 @@ async function renderWallGrid() {
   thumbUrls.forEach(URL.revokeObjectURL); thumbUrls = [];
   let mine = [];
   try { mine = await listWallpapers(); } catch { /* storage unavailable */ }
-  const items = [...['dusk', 'glen', 'mist', 'builtin'].map((id) => ({ id, name: BUILTINS[id].name, thumb: BUILTINS[id].thumb })),
+  const items = [...BUILTIN_WALLPAPER_IDS.map((id) => ({ id, name: BUILTINS[id].name, thumb: BUILTINS[id].thumb })),
     ...mine.map((w) => { const u = URL.createObjectURL(w.thumb); thumbUrls.push(u); return { id: w.id, name: w.name, thumb: u, mine: true, clockFade: w.clockFade }; })];
   grid.innerHTML = '';
   for (const it of items) {
@@ -2559,183 +2506,6 @@ async function runCitySearch() {
   }
 }
 
-/* ============================ keep watching ============================ */
-
-const WATCH_MAX_AGE = 1000 * 60 * 60 * 24 * 21; // hide after 3 weeks
-const MAX_CARDS = 3;
-const continueEl = $('#continue');
-const continueRow = $('#continueRow');
-
-// Keep watching scrolls sideways when its cards don't fit the bar's width:
-// faded edges and arrows show where more cards are; trackpad swipes (sideways or up/down) scroll it.
-function updateContinueEdges() {
-  const max = continueRow.scrollWidth - continueRow.clientWidth;
-  continueEl.classList.toggle('overflow-l', continueRow.scrollLeft > 4);
-  continueEl.classList.toggle('overflow-r', continueRow.scrollLeft < max - 4);
-  // Fade the cards that cross a scrollable edge (see .watch-card.at-edge in styles.css).
-  const row = continueRow.getBoundingClientRect();
-  const fl = continueRow.scrollLeft > 4, fr = continueRow.scrollLeft < max - 4;
-  for (const card of continueRow.children) {
-    const r = card.getBoundingClientRect();
-    const a = fl ? row.left - r.left : -9999, b = fr ? row.right - r.left : 9999;
-    const edge = a > -72 || b < r.width + 72;
-    card.classList.toggle('at-edge', edge);
-    if (edge) { card.style.setProperty('--fa', a + 'px'); card.style.setProperty('--fb', b + 'px'); }
-  }
-}
-continueRow.addEventListener('scroll', updateContinueEdges, { passive: true });
-new ResizeObserver(updateContinueEdges).observe(continueRow);
-new MutationObserver(() => requestAnimationFrame(updateContinueEdges)).observe(continueRow, { childList: true });
-continueRow.addEventListener('wheel', (e) => {
-  if (continueRow.scrollWidth <= continueRow.clientWidth || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return;
-  e.preventDefault();
-  continueRow.scrollBy({ left: e.deltaY, behavior: 'auto' });
-}, { passive: false });
-continueEl.querySelectorAll('.cw-arrow').forEach((b) => b.addEventListener('click', () => {
-  const step = Math.max(continueRow.clientWidth * 0.8, 200);
-  continueRow.scrollBy({ left: b.classList.contains('left') ? -step : step });
-}));
-
-function timeLeft(sec) {
-  const m = Math.max(1, Math.round(sec / 60));
-  if (m < 60) return `${m}m left`;
-  const h = Math.floor(m / 60), r = m % 60;
-  return r ? `${h}h ${r}m left` : `${h}h left`;
-}
-
-function episodeLabel(rec) {
-  if (typeof rec.episode === 'string') return rec.episode;          // older saves ("S3 E2")
-  if (rec.season && rec.episode) return `S${rec.season} E${rec.episode}`;
-  if (rec.episode) return `E${rec.episode}`;
-  return '';                                                       // a movie or video
-}
-
-function serviceIcon(svc) {
-  for (const p of state.profiles) {
-    for (const a of p.apps) {
-      if (svc.match.test(a.url)) {
-        if (a.icon?.kind === 'remote') return a.icon.url;
-        if (iconCache.has(a.id)) return iconCache.get(a.id);
-      }
-    }
-  }
-  return null;
-}
-
-async function renderContinue() {
-  const shown = watchShown(); // per mode
-  const on = !shown ? [] : WATCH_SERVICES.filter((svc) => state.settings[svc.setting] !== false);
-  const got = on.length ? await store.get(on.map((svc) => watchKey(svc.id))) : {};
-  const items = on
-    .map((svc) => ({ svc, rec: got[watchKey(svc.id)] }))
-    .filter(({ rec }) => {
-      if (!rec?.url || !rec.duration) return false;
-      const pct = rec.position / rec.duration;
-      return pct > 0.01 && pct < 0.95
-        && Date.now() - rec.updatedAt < WATCH_MAX_AGE
-        && !(rec.dismissedAt && rec.dismissedAt >= rec.updatedAt);
-    })
-    .sort((a, b) => b.rec.updatedAt - a.rec.updatedAt)
-    .slice(0, MAX_CARDS);
-
-  const quiet = dockStack.classList.contains('mode-out');
-  await flip(() => [searchEl, continueEl, ...continueRow.children],
-    () => {
-      continueEl.hidden = !items.length;
-      continueRow.replaceChildren(...items.map((it) => watchCard(it.svc, it.rec)));
-    },
-    { key: (el) => el.dataset.key || el.id || el, enter: !quiet && booted });
-  continueRow.scrollLeft = 0;
-  requestAnimationFrame(updateContinueEdges);
-  setTimeout(updateContinueEdges, 450); // after the cards' entrance animation
-}
-
-function dockTopWithoutWatch() {
-  if (continueEl.hidden) return dockStack.getBoundingClientRect().top;
-  continueEl.hidden = true;
-  const top = dockStack.getBoundingClientRect().top;
-  continueEl.hidden = false;
-  return top;
-}
-
-// Would the widgets still fit with Keep watching showing? Measured by showing a stand-in card for
-// a moment (and putting things back) in the same frame, so nothing flashes on screen.
-function roomForWatch() {
-  let top;
-  if (!continueEl.hidden) top = dockStack.getBoundingClientRect().top;
-  else {
-    const kids = [...continueRow.children];
-    continueEl.hidden = false;
-    continueRow.replaceChildren(watchCard(WATCH_SERVICES[0], { url: '#', title: ' ', position: 1, duration: 2, updatedAt: Date.now() }));
-    top = dockStack.getBoundingClientRect().top;
-    continueRow.replaceChildren(...kids);
-    continueEl.hidden = true;
-  }
-  return widgets.fitsAbove(top - 14); // same 14px gap as getBounds
-}
-
-function watchCard(svc, rec) {
-  const pct = rec.position / rec.duration;
-  const card = document.createElement('a');
-  card.className = 'watch-card';
-  card.dataset.key = svc.id;
-  card.href = rec.url;
-  card.title = `Continue ${rec.title}${episodeLabel(rec) ? ' — ' + episodeLabel(rec) : ''}${rec.episodeTitle ? ': ' + rec.episodeTitle : ''}`;
-
-  const thumb = document.createElement('div');
-  thumb.className = 'wc-thumb';
-  const play = '<svg class="wc-play" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>';
-  if (rec.poster) {
-    const img = document.createElement('img');
-    img.alt = '';
-    img.referrerPolicy = 'no-referrer';
-    img.src = rec.poster;
-    img.onerror = () => { thumb.innerHTML = play; };
-    thumb.append(img);
-  } else {
-    thumb.innerHTML = play;
-  }
-
-  const body = document.createElement('div');
-  body.className = 'wc-body';
-  const service = document.createElement('div');
-  service.className = 'wc-service';
-  const badge = document.createElement('span');
-  badge.className = 'wc-badge';
-  badge.style.background = svc.color;
-  const icon = serviceIcon(svc);
-  if (icon) { const i = document.createElement('img'); i.alt = ''; i.src = icon; badge.append(i); }
-  else badge.innerHTML = '<svg viewBox="0 0 24 24" width="10" height="10" aria-hidden="true"><path fill="#fff" d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>';
-  service.append(badge, document.createTextNode(svc.name));
-
-  const title = document.createElement('div');
-  title.className = 'wc-title';
-  title.textContent = rec.title;
-  const ep = document.createElement('div');
-  ep.className = 'wc-ep';
-  ep.textContent = [episodeLabel(rec) || rec.sub, timeLeft(rec.duration - rec.position)].filter(Boolean).join(' · ');
-  const bar = document.createElement('div');
-  bar.className = 'wc-bar';
-  bar.innerHTML = `<span style="width:${(pct * 100).toFixed(1)}%"></span>`;
-  body.append(service, title, ep, bar);
-
-  const x = document.createElement('button');
-  x.className = 'wc-x';
-  x.type = 'button';
-  x.setAttribute('aria-label', 'Dismiss');
-  x.innerHTML = '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></svg>';
-  x.addEventListener('click', async (e) => {
-    e.preventDefault(); e.stopPropagation();
-    card.style.pointerEvents = 'none';
-    await exit(card);
-    await store.set({ [watchKey(svc.id)]: { ...rec, dismissedAt: Date.now() } });
-    renderContinue();
-  });
-
-  card.append(thumb, body, x);
-  return card;
-}
-
 /* ============================ search ============================ */
 
 const searchEl = $('#search');
@@ -2762,13 +2532,13 @@ const searchUI = createSearch({
 function applySearchOn() {
   const hide = !searchShown(); // per mode
   if (searchEl.hidden === hide) return;
-  flip(() => [searchEl, continueEl], () => { searchEl.hidden = hide; }, { enter: booted });
+  flip(() => [searchEl], () => { searchEl.hidden = hide; }, { enter: booted });
 }
 
 /* ============================ widgets ============================ */
 
 const widgetLayer = $('#widgetLayer');
-// Edge stacks stop just above the bar and the Keep watching cards.
+// Widgets use the space above the dock.
 function updateWidgetBounds() {
   const top = dockStack.getBoundingClientRect().top;
   widgetLayer.style.setProperty('--w-bottom', Math.max(120, innerHeight - top + 14) + 'px');
@@ -2781,7 +2551,7 @@ let widgetsShown = false;
 function showWidgetsFirst() {
   if (widgetsShown) return;
   widgetsShown = true;
-  updateWidgetBounds(); // measures the bar and Keep watching, then lays the widgets out
+  updateWidgetBounds(); // measures the dock, then lays the widgets out
   requestAnimationFrame(() => {
     widgetLayer.classList.add('w-enter');
     widgetLayer.classList.remove('w-hold');
@@ -2799,11 +2569,9 @@ const widgets = createWidgetLayer({
     others: () => (modesOn() ? state.profiles.filter((p) => p.id !== state.activeProfile).map((p) => ({ id: p.id, name: p.name })) : []),
     listOf: (id) => { const p = state.profiles.find((x) => x.id === id); return p ? (p.widgets = p.widgets || []) : null; },
   },
-  // Imaginary rounded rectangle: under the mode switcher, above the Keep watching cards and bar.
+  // Imaginary rounded rectangle: under the mode switcher and above the dock.
   // Left and right edges line up with the mode switcher and the night button.
-  // { noWatch: true } measures as if Keep watching were off (hidden for a moment in the same
-  // frame, so nothing flashes): the widget limit never counts its space.
-  getBounds: ({ noWatch = false } = {}) => {
+  getBounds: () => {
     const topEl = $('#profiles').hidden ? $('#nightBtn') : $('#profiles');
     const right = $('#nightBtn').getBoundingClientRect().right || innerWidth - 16;
     const left = $('#profiles').hidden ? innerWidth - right : $('#profiles').getBoundingClientRect().left;
@@ -2811,7 +2579,7 @@ const widgets = createWidgetLayer({
       left,
       right,
       top: topEl.getBoundingClientRect().bottom + 14,
-      bottom: (noWatch ? dockTopWithoutWatch() : dockStack.getBoundingClientRect().top) - 14,
+      bottom: dockStack.getBoundingClientRect().top - 14,
     };
   },
 });
@@ -3000,8 +2768,8 @@ function initCapabilities() {
 }
 
 async function boot() {
-  store.remove('watch:youtube'); // Keep watching no longer supports YouTube
-  store.remove('gacc:seen');     // the old Gmail-page account list (accounts now come from Gmail's feed)
+  await store.remove(['watch:prime', 'watch:netflix', 'watch:netflix-art', 'watch:hotstar', 'watch:hotstar-cards', 'watch:youtube']);
+  store.remove('gacc:seen'); // the old Gmail-page account list (accounts now come from Gmail's feed)
   await withLock(STATE_LOCK, async () => {
     const got = await store.get('state');
     const original = cloneValue(got.state);
@@ -3027,8 +2795,7 @@ async function boot() {
   tick();
   renderProfiles();
   await renderDock();
-  // The widgets' area ends above the bar and Keep watching: lay them out once those are drawn.
-  await renderContinue().catch(() => {});
+  // Lay out widgets once the dock is drawn.
   showWidgetsFirst();
   refreshWeather();
   addGoogleFolder();
@@ -3054,10 +2821,9 @@ async function boot() {
   };
   addEventListener('hashchange', paletteFromHash);
   paletteFromHash();
-  // Keep several open tabs in sync, and pick up Prime Video progress live.
+  // Keep several open tabs in sync.
   store.onChange(async (changes) => {
     if (changes['lumen:inbox']) handleInbox().catch(note);
-    if (Object.keys(changes).some((k) => k.startsWith('watch:') && k !== 'watch:netflix-art')) renderContinue();
     if (!changes.state) return;
     try {
       const fresh = (await store.get('state')).state;
@@ -3082,7 +2848,6 @@ async function boot() {
       return;
     }
     applyTypeStyle();
-    renderContinue();
     refreshWeather();
     applyWallpaper();
     syncAdvanced();
