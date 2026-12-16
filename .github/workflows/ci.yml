@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Parse every JavaScript module
+        run: |
+          for f in js/*.js; do
+            node --input-type=module --check < "$f" || exit 1
+          done
+          echo "all modules parse"
+
+      - name: Validate JSON files
+        run: python3 -c "import json,glob; [json.load(open(f)) for f in glob.glob('*.json')]; print('json ok')"
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build the release archive
+        run: bash scripts/build-zip.sh
+
+      - name: Smoke-test the BUILT archive (not the checkout)
+        run: |
+          rm -rf /tmp/lumen-smoke
+          mkdir -p /tmp/lumen-smoke
+          unzip -q LumenTab.zip -d /tmp/lumen-smoke
+          python3 tests/smoke.py /tmp/lumen-smoke

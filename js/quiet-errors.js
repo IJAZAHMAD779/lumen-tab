@@ -16,7 +16,8 @@ export const note = (...args) => console.debug('[Lumen Tab]', ...args);
 const EXPECTED = /abort|network|failed to fetch|load failed|timed? ?out|decode|not ?allowed|quota|offline/i;
 const expected = (reason) => reason?.name === 'AbortError' || EXPECTED.test(`${reason?.name || ''} ${reason?.message || reason || ''}`);
 
-addEventListener('unhandledrejection', (e) => {
+// globalThis guard keeps pure modules importable in Node's test runner, where there is no window.
+globalThis.addEventListener?.('unhandledrejection', (e) => {
   if (!expected(e.reason)) return;
   e.preventDefault();
   note('ignored a failed request:', e.reason);

@@ -3,8 +3,9 @@
 // and "deflate" entries, which is what GitHub's and git's zips use. No Zip64 (files under 4 GB).
 //
 // The zip arrives over the network, so it is treated as untrusted: every offset is checked
-// against the buffer, and the entry count and the total size are capped. A release is 67 files
-// and 20 MB, the largest 14.8 MB (the 3D wallpaper's wasm), so the limits leave wide headroom.
+// against the buffer, and the entry count and the total size are capped. v1.1.0 ships 81 files
+// and about 20 MB uncompressed; the largest is 14.8 MB (the 3D wallpaper's wasm), so the limits
+// leave wide headroom.
 
 const MAX_ENTRIES = 2000;
 const MAX_TOTAL = 200 * 1024 * 1024;
