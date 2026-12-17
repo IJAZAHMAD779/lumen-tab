@@ -35,6 +35,14 @@ for f in ['newtab.html', 'engine.html', 'focus.html', 'styles.css', 'engine.css'
           'features.css', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'README.md']:
     need((root / f).is_file(), f'missing runtime file: {f}')
 
+# Legacy helper paths are inert so an update from an older build overwrites old code.
+for f in ['js/updater.js', 'js/unzip.js']:
+    helper = root / f
+    need(helper.is_file(), f'missing compatibility placeholder: {f}')
+    if helper.is_file():
+        code = re.sub(r'/\*[\s\S]*?\*/|//[^\n]*', '', helper.read_text()).strip()
+        need(not code, f'legacy updater helper must be comment-only: {f}')
+
 for entry in manifest.get('content_scripts', []):
     for f in entry.get('js', []):
         need((root / f).is_file(), f'content script missing: {f}')

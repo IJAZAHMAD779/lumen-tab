@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { compareVersions } from '../js/updates.js';
-import { stripTop } from '../js/updater.js';
+import { compareVersions, isReleaseZip, pickReleaseZip } from '../js/updates.js';
 import { score } from '../js/search.js';
 import { fmtTime, setClock24 } from '../js/timefmt.js';
 import { rank } from '../js/command-palette.js';
@@ -15,15 +14,18 @@ test('compareVersions treats v1, 1 and 1.0.0 as equal', () => {
   assert.equal(compareVersions('garbage', '1.0.0'), -1);
 });
 
-test('stripTop removes one shared top folder from a release zip', () => {
-  const files = new Map([
-    ['LumenTab/manifest.json', 'm'],
-    ['LumenTab/js/app.js', 'a'],
-    ['LumenTab/assets/logo.png', 'l'],
-  ]);
-  assert.deepEqual([...stripTop(files).keys()], ['manifest.json', 'js/app.js', 'assets/logo.png']);
-  const flat = new Map([['manifest.json', 'm'], ['js/app.js', 'a']]);
-  assert.deepEqual([...stripTop(flat).keys()], ['manifest.json', 'js/app.js']);
+test('release download links accept only the official HTTPS asset URL', () => {
+  const official = 'https://github.com/IJAZAHMAD779/lumen-tab/releases/download/v1.1.1/LumenTab.zip';
+  assert.equal(isReleaseZip(official), true);
+  assert.equal(isReleaseZip('http://github.com/IJAZAHMAD779/lumen-tab/releases/download/v1.1.1/LumenTab.zip'), false);
+  assert.equal(isReleaseZip('https://github.com.evil.example/IJAZAHMAD779/lumen-tab/releases/download/v1.1.1/LumenTab.zip'), false);
+  assert.equal(isReleaseZip('https://github.com@evil.example/IJAZAHMAD779/lumen-tab/releases/download/v1.1.1/LumenTab.zip'), false);
+  assert.equal(isReleaseZip('https://github.com/IJAZAHMAD779/lumen-tab/releases/download/v1.1.1/other.zip'), false);
+  assert.equal(isReleaseZip('https://github.com/IJAZAHMAD779/lumen-tab/releases/download/v1.1.1/nested/LumenTab.zip'), false);
+  assert.equal(pickReleaseZip([
+    { name: 'other.zip', browser_download_url: official.replace('LumenTab.zip', 'other.zip') },
+    { name: 'LumenTab.zip', browser_download_url: official },
+  ]), official);
 });
 
 test('app search scoring rewards prefixes and rejects noise', () => {
