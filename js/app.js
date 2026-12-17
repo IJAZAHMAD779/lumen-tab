@@ -16,7 +16,6 @@ import { openNotes, addNote, listNotes, NOTES_ICON } from './notes.js';
 import { setClock24 } from './timefmt.js';
 import { loadGoogleAccounts } from './google-widget.js';
 import { checkForUpdate, dismissUpdate, currentVersion, REPO } from './updates.js';
-import { canUpdateInPlace, installUpdate, forgetFolder, folderName, JUST_UPDATED } from './updater.js';
 import { pictureColors, clockFillFor, swatchBg, BASE_SWATCHES } from './palette.js';
 
 // Built-in Notes app: a tile like any other, opening the notes overlay (newtab.html#notes).
@@ -1763,19 +1762,6 @@ const SETTINGS = [
           { label: 'Releases', onClick: () => window.open(`https://github.com/${REPO}/releases`, '_blank', 'noopener') },
         ],
       },
-      {
-        type: 'buttons', label: 'Install here', when: () => canUpdateInPlace(),
-        hint: () => (updateFolder ? `Updates install into your “${updateFolder}” folder. Update now installs the latest version from GitHub.` : 'Update now installs the latest version from GitHub. The first time, it asks for the folder Lumen Tab is installed in.'),
-        buttons: [
-          { label: 'Update now', kind: 'primary', onClick: async () => {
-            try { updateFound = await checkForUpdate({ force: true, ignoreDismissed: true }); } catch { updateFound = null; }
-            if (!updateFound) { updateHint = `You have the latest version (${appVersion})`; settingsUI.refresh(); return; }
-            showUpdate({ again: true });
-            await runUpdate(updateFound, $('#updNote'), null);
-          } },
-          { label: 'Forget folder', onClick: async () => { await forgetFolder(); updateFolder = ''; settingsUI.refresh(); } },
-        ],
-      },
     ],
   },
 ];
@@ -2603,8 +2589,7 @@ async function addGoogleFolder() {
 }
 
 /* ---------- "A new version is out" (js/updates.js) ---------- */
-let appVersion = '', updateFound = null, updateHint = 'Checks for a new version once a day', updateFolder = '';
-folderName().then((n) => { updateFolder = n; }).catch(() => {});
+let appVersion = '', updateFound = null, updateHint = 'Checks for a new version once a day';
 currentVersion().then((v) => { appVersion = v; });
 function hideUpdate() {
   const el = $('#updNote');
@@ -2613,11 +2598,9 @@ function hideUpdate() {
   setTimeout(() => el.remove(), 300);
 }
 const X_ICON = '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></svg>';
-const NOTE_SUB = (inPlace) => (inPlace
-  ? 'Installs in a few seconds. Your settings, notes and wallpapers stay.'
-  : 'Download it, unzip it over your Lumen Tab folder, then press ↻ on the extensions page.');
+const NOTE_SUB = 'Download the official ZIP, extract it over your Lumen Tab folder, then click Reload on chrome://extensions. Your settings and saved data stay in the browser.';
 
-/** The update card: Lumen Tab's icon, the version change, a progress bar while it installs. */
+/** The update card links to the official release; installing files is a deliberate manual step. */
 async function showUpdate({ again = false } = {}) {
   if (state.settings.updateCheck === false) return;
   const rel = again ? updateFound : await checkForUpdate().catch(() => null);
@@ -2628,7 +2611,6 @@ async function showUpdate({ again = false } = {}) {
   el.id = 'updNote';
   el.className = 'upd-note';
   el.setAttribute('role', 'status');
-  const inPlace = canUpdateInPlace();
   el.innerHTML = `
     <div class="upd-top">
       <img class="upd-logo" src="assets/icon48.png" alt="">
@@ -2636,62 +2618,15 @@ async function showUpdate({ again = false } = {}) {
       <button type="button" class="upd-x" aria-label="Dismiss until the next version" title="Dismiss until the next version">${X_ICON}</button>
     </div>
     <p class="upd-sub"></p>
-    <div class="upd-bar" hidden><span></span></div>
-    <div class="upd-btns">${inPlace ? '<button type="button" class="upd-btn primary wide" data-k="go">Update now</button>' : ''}<a class="upd-btn" target="_blank" rel="noopener" data-k="notes">What’s new</a><a class="upd-btn${inPlace ? '' : ' primary'}" target="_blank" rel="noopener" data-k="dl">Download</a></div>`;
+    <div class="upd-btns"><a class="upd-btn" target="_blank" rel="noopener" data-k="notes">What’s new</a><a class="upd-btn primary" target="_blank" rel="noopener" data-k="dl">Download</a></div>`;
   el.querySelector('.upd-title').textContent = `Lumen Tab ${rel.version}`;
   el.querySelector('.upd-ver').textContent = appVersion ? `You have ${appVersion}` : '';
-  el.querySelector('.upd-sub').textContent = NOTE_SUB(inPlace);
+  el.querySelector('.upd-sub').textContent = NOTE_SUB;
   el.querySelector('[data-k="notes"]').href = rel.notes;
   el.querySelector('[data-k="dl"]').href = rel.download;
-  el.querySelector('[data-k="go"]')?.addEventListener('click', (e) => runUpdate(rel, el, e.currentTarget));
   el.querySelector('.upd-x').addEventListener('click', () => { dismissUpdate(rel.version); hideUpdate(); });
   document.body.append(el);
   requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('in')));
-}
-
-// Before the folder picker opens (first time only): say exactly which folder to choose.
-const askForFolder = () => uiConfirm({
-  title: 'Choose your Lumen Tab folder',
-  message: 'Next, pick the folder Lumen Tab is installed in: the one you chose with “Load unpacked”, with manifest.json inside. Then allow Lumen Tab to edit it.\n\nNot sure where it is? Open chrome://extensions, click Details on Lumen Tab and look at “Loaded from”.',
-  confirmLabel: 'Choose folder',
-});
-
-// "Update now" (js/updater.js): writes the new release into the Lumen Tab folder, then reloads.
-async function runUpdate(rel, note, btn) {
-  const sub = note?.querySelector('.upd-sub'), bar = note?.querySelector('.upd-bar');
-  const say = (t, bad = false) => { if (sub) { sub.textContent = t; sub.classList.toggle('upd-err', bad); } else if (bad) uiAlert({ title: 'Couldn’t update', message: t }); };
-  const progress = (f) => {
-    if (!bar) return;
-    bar.hidden = f == null;
-    if (f != null) bar.firstElementChild.style.width = `${Math.round(f * 100)}%`;
-  };
-  if (btn) { btn.disabled = true; btn.textContent = 'Updating…'; }
-  note?.classList.add('busy');
-  try {
-    await installUpdate(rel, (t, f) => { say(t); progress(f); }, { beforePick: askForFolder });
-    note?.classList.add('done');
-  } catch (e) {
-    note?.classList.remove('busy');
-    progress(null);
-    if (btn) { btn.disabled = false; btn.textContent = 'Update now'; }
-    if (e?.name === 'AbortError') { say(NOTE_SUB(true)); return; } // closed the folder picker
-    say(`${e?.message || 'The update didn’t finish.'} You can also use Download.`, true);
-  }
-}
-// After an update: a short confirmation on the next new tab.
-async function sayUpdated() {
-  const v = (await store.get(JUST_UPDATED))[JUST_UPDATED];
-  if (!v) return;
-  store.remove(JUST_UPDATED);
-  if (v !== appVersion && v !== (await currentVersion())) return; // didn't take (e.g. not reloaded from that folder)
-  const el = document.createElement('div');
-  el.className = 'upd-note upd-done';
-  el.setAttribute('role', 'status');
-  el.innerHTML = `<div class="upd-top"><img class="upd-logo" src="assets/icon48.png" alt=""><div class="upd-titles"><span class="upd-kicker upd-ok">Updated</span><b class="upd-title"></b><span class="upd-ver">Your settings, notes and wallpapers are all here.</span></div></div>`;
-  el.querySelector('.upd-title').textContent = `Lumen Tab ${v}`;
-  document.body.append(el);
-  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('in')));
-  setTimeout(() => { el.classList.remove('in'); setTimeout(() => el.remove(), 400); }, 5000);
 }
 
 /* ============================ new capabilities ============================ */
@@ -2802,7 +2737,6 @@ async function boot() {
   setTimeout(showClockFirst, 1500); // a wallpaper that never loads still gets its clock
   setTimeout(showWidgetsFirst, 1500); // and widgets show even if something above got stuck
   setTimeout(() => showUpdate(), 1500); // after the page has settled
-  setTimeout(() => sayUpdated(), 900);
 
   setTimeout(() => { booted = true; }, 600);
   // Notes opens from its tile, search or a folder via #notes.

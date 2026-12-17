@@ -40,3 +40,50 @@ jobs:
           mkdir -p /tmp/lumen-smoke
           unzip -q LumenTab.zip -d /tmp/lumen-smoke
           python3 tests/smoke.py /tmp/lumen-smoke
+
+      - name: Share the exact package with Windows Defender scan
+        uses: actions/upload-artifact@v4
+        with:
+          name: LumenTab.zip
+          path: LumenTab.zip
+          retention-days: 2
+
+  defender-scan:
+    name: Microsoft Defender malware scan
+    needs: verify
+    runs-on: windows-latest
+    steps:
+      - name: Download the CI-built package
+        uses: actions/download-artifact@v4
+        with:
+          name: LumenTab.zip
+          path: ${{ runner.temp }}/lumen-package
+
+      - name: Scan the ZIP and extracted extension with Microsoft Defender
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zipPath = Join-Path $env:RUNNER_TEMP 'lumen-package\LumenTab.zip'
+          $scanRoot = Join-Path $env:RUNNER_TEMP 'lumen-extension'
+          if (-not (Test-Path -LiteralPath $zipPath -PathType Leaf)) {
+            throw "CI package not found at $zipPath"
+          }
+          $scanStarted = Get-Date
+          Expand-Archive -LiteralPath $zipPath -DestinationPath $scanRoot -Force
+          if (-not (Get-Command Start-MpScan -ErrorAction SilentlyContinue)) {
+            throw 'Microsoft Defender scan cmdlet is unavailable on this runner.'
+          }
+          $status = Get-MpComputerStatus -ErrorAction Stop
+          if (-not $status.AntivirusEnabled) {
+            throw 'Microsoft Defender Antivirus is not enabled on this runner.'
+          }
+          Start-MpScan -ScanType CustomScan -ScanPath $zipPath
+          Start-MpScan -ScanType CustomScan -ScanPath $scanRoot
+          $detections = @(Get-MpThreatDetection -ErrorAction SilentlyContinue | Where-Object {
+            $_.InitialDetectionTime -ge $scanStarted
+          })
+          if ($detections.Count -gt 0) {
+            $detections | Select-Object ThreatID, InitialDetectionTime, Resources | Format-List
+            throw 'Microsoft Defender detected a threat in the package or extracted extension.'
+          }
+          Write-Host "Microsoft Defender scan passed. Signature version: $($status.AntivirusSignatureVersion)"

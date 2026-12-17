@@ -2751,15 +2751,9 @@ body.clock-fade-off:not(.clock-mini) .clock { -webkit-mask-image: none; mask-ima
 .upd-logo { width: 42px; height: 42px; flex: none; border-radius: 11px; box-shadow: 0 4px 14px rgba(0,0,0,.3); }
 .upd-titles { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .upd-kicker { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #8fb4ff; }
-.upd-kicker.upd-ok { color: #7ee2a0; }
 .upd-title { font-size: 15.5px; font-weight: 650; color: #fff; line-height: 1.25; }
 .upd-ver { font-size: 12px; color: rgba(255,255,255,.55); }
 .upd-sub { margin: 12px 0 0; font-size: 12.5px; line-height: 1.45; color: rgba(255,255,255,.68); }
-.upd-sub.upd-err { color: #ffb4ab; }
-.upd-bar { height: 5px; margin-top: 10px; border-radius: 999px; background: rgba(255,255,255,.12); overflow: hidden; }
-.upd-bar[hidden] { display: none; }
-.upd-bar span { display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, #8fb4ff, #b8a4ff); transition: width .25s ease; }
-.upd-note.done .upd-bar span { background: #7ee2a0; }
 .upd-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .upd-btn {
   display: inline-flex; align-items: center; justify-content: center; padding: 7px 13px; border-radius: 999px; border: 0;
@@ -2770,20 +2764,14 @@ body.clock-fade-off:not(.clock-mini) .clock { -webkit-mask-image: none; mask-ima
 .upd-btn:active { transform: scale(.97); }
 .upd-btn.primary { background: #fff; color: #111; }
 .upd-btn.primary:hover { background: rgba(255,255,255,.86); }
-.upd-btn.wide { flex-basis: 100%; padding: 9px 13px; font-size: 13px; }
-.upd-btn:disabled { opacity: .6; cursor: default; transform: none; }
-.upd-note.busy .upd-btns a { opacity: .45; pointer-events: none; }
 .upd-x {
   align-self: flex-start; width: 26px; height: 26px; flex: none; border: 0; padding: 0; border-radius: 50%;
   display: grid; place-items: center; background: none; color: rgba(255,255,255,.55); cursor: pointer; transition: background .15s, color .15s;
 }
 .upd-x:hover { background: rgba(255,255,255,.12); color: #fff; }
-.upd-note.busy .upd-x { visibility: hidden; }
 /* lines in a confirm dialog can break (e.g. the "Choose your Lumen Tab folder" steps) */
 .ui-pop p { white-space: pre-line; }
 @media (prefers-reduced-motion: reduce) { .upd-note { transition-duration: .01s; } }
-/* "Update now": progress and errors show in the notice's own line */
-
 /* ---------- recovery screen (app.js → showRecovery): only if Lumen Tab can't start ---------- */
 .bt-recover { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; padding: 16px; background: rgba(6, 10, 12, .72); }
 .bt-recover-card {

@@ -10,14 +10,23 @@ import { note } from './quiet-errors.js';
 export const REPO = 'IJAZAHMAD779/lumen-tab';
 const API = `https://api.github.com/repos/${REPO}/releases/latest`;
 const PAGES = `https://github.com/${REPO}/releases`;
-// The zip this repository publishes. Ask for it by name so a second zip uploaded ahead of
-// it is not what gets installed.
+// Only expose the named release archive in the update notice; installation itself stays manual.
 export const RELEASE_ZIP = 'LumenTab.zip';
-const zipFileName = (u) => {
-  try { return new URL(u).pathname.split('/').pop().toLowerCase(); } catch { return ''; }
+// Update notices link only to the exact HTTPS release asset on the official GitHub repository.
+// Parse the URL instead of using a string prefix so lookalike hosts and embedded credentials fail closed.
+export const isReleaseZip = (u) => {
+  if (typeof u !== 'string') return false;
+  try {
+    const url = new URL(u);
+    const parts = url.pathname.toLowerCase().split('/');
+    return url.origin === 'https://github.com'
+      && !url.username && !url.password && !url.search && !url.hash
+      && parts.length === 7
+      && parts[1] === 'ijazahmad779' && parts[2] === 'lumen-tab'
+      && parts[3] === 'releases' && parts[4] === 'download'
+      && !!parts[5] && parts[6] === RELEASE_ZIP.toLowerCase();
+  } catch { return false; }
 };
-// Update now installs only LumenTab.zip from this repository's own releases, never another address.
-export const isReleaseZip = (u) => typeof u === 'string' && u.startsWith(`${PAGES}/download/`) && zipFileName(u) === RELEASE_ZIP.toLowerCase();
 /** The LumenTab.zip download on a GitHub release, or null when that asset isn't there. */
 export function pickReleaseZip(assets) {
   const want = RELEASE_ZIP.toLowerCase();
@@ -28,7 +37,7 @@ export function pickReleaseZip(assets) {
 }
 const isReleasePage = (u) => typeof u === 'string' && (u === PAGES || u.startsWith(`${PAGES}/`));
 const VERSION = /^\d+(\.\d+){0,3}$/;
-/** A release record we're willing to show and install from, or null. */
+/** A release record we're willing to show, or null. */
 function clean(rel) {
   if (!rel || typeof rel !== 'object' || !VERSION.test(String(rel.version || ''))) return null;
   return {
@@ -101,10 +110,3 @@ export async function checkForUpdate({ force = false, ignoreDismissed = false } 
 }
 
 export const dismissUpdate = (version) => store.set({ [DISMISSED]: version });
-
-/** The latest release straight from GitHub, ignoring anything saved (Update now uses this). */
-export async function freshRelease() {
-  const rel = await latestRelease();
-  await store.set({ [KEY]: { at: Date.now(), latest: rel } });
-  return rel;
-}

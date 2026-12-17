@@ -3,7 +3,7 @@
   <h1>Lumen Tab</h1>
   <p><strong>A calmer new tab.</strong> A large clock tucked behind rolling hills, a dock of your own apps, and nothing else asking for your attention.</p>
 
-  [![Version 1.1.0](https://img.shields.io/badge/version-1.1.0-blue.svg)](https://github.com/IJAZAHMAD779/lumen-tab/releases)
+  [![Version 1.1.1](https://img.shields.io/badge/version-1.1.1-blue.svg)](https://github.com/IJAZAHMAD779/lumen-tab/releases)
   [![Chrome Extension · Manifest V3](https://img.shields.io/badge/Chrome-MV3-4285F4.svg)](https://developer.chrome.com/docs/extensions/develop/migrate/what-is-mv3)
   [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
   [![No build step](https://img.shields.io/badge/build-none-brightgreen.svg)](#development)
@@ -18,8 +18,8 @@
 
 ## Download & install
 
-> ### [⬇ &nbsp;Download the v1.1.0 package](LumenTab.zip)
-> This installable ZIP is included in the repository. The latest published GitHub Release remains v1.0.2; the v1.1.0 release asset and tag-pinned direct-download link will be updated when that release is published.
+> ### [⬇ &nbsp;Download the v1.1.1 package](LumenTab.zip)
+> The installable ZIP is included in the repository. For the latest published package, use the [GitHub Releases page](https://github.com/IJAZAHMAD779/lumen-tab/releases).
 
 | # | Step | Detail |
 |---|------|--------|
@@ -30,7 +30,7 @@
 
 **Requirements:** Google Chrome with Manifest V3 support (Chrome 108 or newer). This project targets Chrome APIs and is not packaged for Firefox or other browsers. No Lumen Tab account or server is required. Installation takes about 30 seconds.
 
-> Unpacked extensions are not auto-updated by the browser. Lumen Tab includes its own updater: it checks [releases](https://github.com/IJAZAHMAD779/lumen-tab/releases) once a day and can install a new version in place with one click. See [Updates](#updates).
+> Unpacked extensions are not auto-updated by the browser. Lumen Tab can check [GitHub Releases](https://github.com/IJAZAHMAD779/lumen-tab/releases) once a day and link you to the official ZIP; updates are installed manually in Chrome. See [Updates](#updates).
 
 ---
 
@@ -203,8 +203,7 @@ lumen-tab/
 │   ├── timers.js / focus.js  # persistent timers and focus/DND state + overlay
 │   ├── automations.js / health.js # rule runner/editor and local diagnostics
 │   ├── engine.js             # depth inference, cut-out editing, wallpaper saving
-│   ├── updater.js            # in-place updater (File System Access API)
-│   ├── updates.js           # once-a-day release check
+│   ├── updates.js           # once-a-day release check + official ZIP link
 │   └── ...                   # store, icons, weather, search, palette, dialogs
 ├── assets/                    # wallpapers, icons, logo, webfonts
 ├── vendor/ort/                # ONNX Runtime Web 1.31.1 (MIT, see notices)
@@ -257,12 +256,11 @@ the smoke test against the **extracted** archive.
 
 ## Updates
 
-The new tab checks `https://api.github.com/repos/IJAZAHMAD779/lumen-tab/releases/latest` at most once a day (public API, no sign-in) and shows a small notice when a newer version exists. Settings → About has **Check now** and a link to the release notes.
+The new tab checks `https://api.github.com/repos/IJAZAHMAD779/lumen-tab/releases/latest` at most once a day (public API, no sign-in) and shows a small notice when a newer version exists. Settings → About has **Check now** and a link to the release notes. The notice's **Download** button points only to the `LumenTab.zip` asset on this repository's official HTTPS GitHub release URL.
 
 - A release must attach an asset named exactly **`LumenTab.zip`**, with `manifest.json` at the archive root and a version that matches the tag.
-- **Update now** uses the File System Access API to write into the folder the extension was loaded from. Files go to a staging folder first, `manifest.json` is swapped last, and a failed update leaves the installed files untouched. Settings, notes and wallpapers are stored in the browser, so they survive.
-- Browsers without that API can use **Download** and unzip the archive over the existing folder, then press ↻ on the extensions page.
-- In-place updating works for unpacked installs only; a store-published extension is updated by the store.
+- Updates are deliberately manual: download the archive, extract it over the same folder shown as **Loaded from**, replace existing files, then press ↻ on `chrome://extensions`. The 1.1.1 package includes inert compatibility files that overwrite the old updater helpers from 1.1.0; keep the install path unchanged so Chrome retains the extension's local data.
+- Lumen Tab does not download, unpack, or write executable files into its own install folder. Chrome Web Store installs are updated by the store.
 
 ---
 
@@ -275,7 +273,7 @@ The new tab checks `https://api.github.com/repos/IJAZAHMAD779/lumen-tab/releases
 | Clock is hard to read | Settings → Clock → colour → **Dark**, or lower the fade / raise the wallpaper blur. |
 | 3D Engine says "Not installed" | Open the engine from Settings → Wallpaper and download the ~27 MB model once; it is cached locally. |
 | Weather doesn't show | Settings → Weather → pick a city, or allow location access when prompted. |
-| Update now fails | Confirm the folder you picked is the one shown under **Loaded from** on the extension's Details page, and that its `manifest.json` version matches the running version. |
+| Windows Security flags a downloaded ZIP | Do not bypass or exclude the warning. Check Protection history for the detection name and verify the file came from the official GitHub release; report a suspected false positive to Microsoft. |
 | Want a clean slate | Settings → Backup → **Reset everything**. Export first if you want a backup. |
 | Ctrl/⌘K does nothing | Check **Command palette** in Settings → Search, or see whether another extension has claimed the shortcut. |
 | Focus blocking doesn't work | Enter bare domains (one per line, e.g. `example.com`) in Settings → Focus, then start a new session. Blocking rules are session-only and expire with it. |
@@ -297,6 +295,7 @@ Bug reports, feature ideas, new widgets, wallpapers and documentation improvemen
 
 ## Release notes
 
+- **1.1.1** — Remove the in-place self-updater; updates now download the official release ZIP for manual installation. Tighten release-asset URL validation and add a Windows Defender scan of the built archive in CI.
 - **1.1.0** — Command palette + quick capture, `lt` omnibox keyword, right-click actions and global hotkey; Browser / Snippets / Timers widgets with optional permissions and saved sessions; persistent alarms and notifications; Focus/DND with local site blocking and generated ambient sound; automation rules with on-device sunrise/sunset; versioned migrations, richer backups with restore preview, local diagnostics, unit tests and archive-smoke CI.
 - **1.0.2** — Update checks, release links and in-app download URLs now point to this repository; documentation, licensing and release packaging refreshed.
 - **1.0.1** — Initial codebase: home screen, modes, widgets, streaming adapters and the 3D Wallpaper Engine.
