@@ -1,7 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { mergeChanged } from '../js/state-merge.js';
+import { cloneValue, keepReferenceIfEqual, mergeChanged } from '../js/state-merge.js';
+
+test('equal save merges retain references held by mounted UI', () => {
+  const current = { profiles: [{ id: 'chill', widgets: [{ id: 'w1', gx: 2, gy: 1 }] }] };
+  const merged = mergeChanged(current, current, current);
+  assert.notStrictEqual(merged.profiles[0].widgets[0], current.profiles[0].widgets[0]);
+  assert.strictEqual(keepReferenceIfEqual(current, merged), current);
+
+  const changed = cloneValue(current);
+  changed.profiles[0].widgets[0].gx = 3;
+  assert.strictEqual(keepReferenceIfEqual(current, changed), changed);
+});
 
 test('mergeChanged preserves remote-only updates', () => {
   const base = { settings: { night: false, clock24: false }, profiles: [] };

@@ -25,6 +25,7 @@ import { productivityWidgets } from './widgets-productivity.js';
 import { fmtTime, use24 } from './timefmt.js';
 import { tidyHints } from './settings-ui.js';
 import { fitGridUnit, gridDepth } from './widget-layout.js';
+import { findWidgetById, occupiedWidgetCells, updateWidgetById } from './widget-state.js';
 
 // Widgets have no name heading unless their type asks for one (showName: true, e.g. To-do).
 // A type with its own switch (ownName, e.g. App folder) lets each widget choose.
@@ -1239,15 +1240,7 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
     addEventListener('pointerup', up);
   });
 
-  function takenBy(list, except) {
-    const set = new Set();
-    for (const x of list) {
-      if (x === except || x.gx == null) continue;
-      const [cw, ch] = cellsOf(x);
-      for (let i = 0; i < cw; i++) for (let j = 0; j < ch; j++) set.add(`${x.gx + i},${x.gy + j}`);
-    }
-    return set;
-  }
+  const takenBy = (list, exceptId = null) => occupiedWidgetCells(list, cellsOf, exceptId);
   function fitsAt(g, taken, x, y, cw, ch) {
     if (x < 0 || y < 0 || x + cw > g.across || y + ch > g.down) return false;
     for (let i = 0; i < cw; i++) for (let j = 0; j < ch; j++) if (taken.has(`${x + i},${y + j}`)) return false;
@@ -1273,7 +1266,7 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
   }
   function spotFor(g, w, size = w.size) {
     const [cw, ch] = cellsOf(w, size);
-    const taken = takenBy(getList(), w);
+    const taken = takenBy(getList(), w.id);
     const want = wantOf(g, w, cw);
     return fitsAt(g, taken, want.x, want.y, cw, ch) ? want : nearestSpot(g, taken, want.x, want.y, cw, ch);
   }
@@ -1814,8 +1807,9 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
   const HOLD = 300;    // ms to press and hold anywhere else in the widget to pick it up
   const WOBBLE = 6;    // px the pointer may drift while holding
   function enableDrag(el, w) {
+    const widgetId = w.id;
     el.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0) return;
+      if (e.button !== 0 || !findWidgetById(getList(), widgetId)) return;
       if (e.target.closest('button, a, input, textarea, select, label, [contenteditable="true"]')) return;
       const r = el.getBoundingClientRect();
       const x = e.clientX - r.left, y = e.clientY - r.top;
@@ -1824,14 +1818,14 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
       // leave scrollbars alone
       const t = e.target;
       if (t !== el && t.scrollHeight > t.clientHeight && e.offsetX >= t.clientWidth) return;
-      if (!onHead && !onEdge) { holdToLift(el, w, e); return; }
+      if (!onHead && !onEdge) { holdToLift(el, widgetId, e); return; }
       const pid = e.pointerId, x0 = e.clientX, y0 = e.clientY;
       const off = () => { removeEventListener('pointermove', wait); removeEventListener('pointerup', off); removeEventListener('pointercancel', off); };
       const wait = (ev) => {
         if (ev.pointerId !== pid || Math.hypot(ev.clientX - x0, ev.clientY - y0) < LIFT) return;
         off();
         getSelection()?.removeAllRanges();
-        startMove(el, w, e);
+        startMove(el, widgetId, e);
         // catch up to where the pointer already is
         dispatchEvent(new PointerEvent('pointermove', { pointerId: pid, clientX: ev.clientX, clientY: ev.clientY, bubbles: true }));
       };
@@ -1844,7 +1838,7 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
   // Anywhere that isn't a button, link or field: press and hold, and the widget sinks in a
   // little, then pops up into your hand. Moving or letting go before then leaves things as they
   // were (so text can still be selected and lists scrolled).
-  function holdToLift(el, w, e) {
+  function holdToLift(el, widgetId, e) {
     const pid = e.pointerId, x0 = e.clientX, y0 = e.clientY;
     el.classList.add('holding');
     const stop = () => {
@@ -1863,7 +1857,7 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
       addEventListener('click', eat, true);
       const dropEat = (ev) => { if (ev.pointerId !== pid) return; removeEventListener('pointerup', dropEat, true); setTimeout(() => removeEventListener('click', eat, true), 0); };
       addEventListener('pointerup', dropEat, true);
-      startMove(el, w, e, { picked: true });
+      startMove(el, widgetId, e, { picked: true });
     }, HOLD);
     addEventListener('pointermove', drift);
     addEventListener('pointerup', stop);
@@ -1893,7 +1887,9 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
     layer.classList.toggle('moving', on);
   }
 
-  function startMove(el, w, e, { picked = false } = {}) {
+  function startMove(el, widgetId, e, { picked = false } = {}) {
+    const w = findWidgetById(getList(), widgetId);
+    if (!w) return;
     const r = el.getBoundingClientRect();
     const dx = e.clientX - r.left;
     const dy = e.clientY - r.top;
@@ -1919,7 +1915,7 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
     const snapping = gridOn();
     const g = grid();
     const [cw, ch] = cellsOf(w);
-    const taken = takenBy(getList(), w);
+    const taken = takenBy(getList(), widgetId);
     // Letting go without moving puts it back where it was.
     let target = snapping && w.gx != null && fitsAt(g, taken, w.gx, w.gy, cw, ch) ? { x: w.gx, y: w.gy } : null;
     if (snapping) {
@@ -1959,18 +1955,23 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
     const finish = () => {
       const from = el.getBoundingClientRect();
       cleanup();
+      if (!findWidgetById(getList(), widgetId)) { render(); return; }
       if (!snapping) {
         // Free mode: it stays exactly where you let go.
-        w.dock = 'free';
-        w.x = from.left / innerWidth;
-        w.y = from.top / innerHeight;
-        w.gx = Math.max(0, Math.round((from.left - g.left) / g.pitch));
-        w.gy = Math.max(0, Math.round((from.top - g.top) / g.pitchY));
+        updateWidgetById(getList(), widgetId, {
+          dock: 'free',
+          x: from.left / innerWidth,
+          y: from.top / innerHeight,
+          gx: Math.max(0, Math.round((from.left - g.left) / g.pitch)),
+          gy: Math.max(0, Math.round((from.top - g.top) / g.pitchY)),
+        });
         save();
       } else if (target) {
         const at = cellPx(g, target);
-        w.gx = target.x; w.gy = target.y;
-        w.dock = 'free'; w.x = at.x / innerWidth; w.y = at.y / innerHeight; // where "Move freely" picks up
+        updateWidgetById(getList(), widgetId, {
+          gx: target.x, gy: target.y,
+          dock: 'free', x: at.x / innerWidth, y: at.y / innerHeight, // where "Move freely" picks up
+        });
         save();
       } else showNoRoom();
       render();

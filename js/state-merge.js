@@ -31,6 +31,11 @@ export function equalValue(a, b) {
   return false;
 }
 
+// Keep references held by mounted UI when a merge produces no semantic change.
+export function keepReferenceIfEqual(current, candidate) {
+  return equalValue(current, candidate) ? current : candidate;
+}
+
 function keyedArray(value) {
   if (!Array.isArray(value)) return null;
   const map = new Map();

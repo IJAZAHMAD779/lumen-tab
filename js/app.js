@@ -1,7 +1,7 @@
 import { note } from './quiet-errors.js'; // first: keeps handled failures off chrome://extensions
 import * as store from './store.js';
 import { withLock, withLocks } from './locks.js';
-import { cloneValue, equalValue, mergeChanged } from './state-merge.js';
+import { cloneValue, equalValue, keepReferenceIfEqual, mergeChanged } from './state-merge.js';
 import {
   normalizeUrl, prettyName, scanPage, resolveIcon, resolveLocalIcon,
   iconFromImageUrl, iconFromFile, letterTile, SOURCE_LABEL, ICON_PIPELINE,
@@ -313,7 +313,8 @@ function save() {
         await store.set({ state: merged });
         stateBaseline = cloneValue(merged);
         pendingOwnState = null;
-        if (generation === saveGeneration) state = merged;
+        // A value-identical merge still returns fresh objects; keep references held by mounted widgets.
+        if (generation === saveGeneration) state = keepReferenceIfEqual(state, merged);
       });
     } catch (e) {
       pendingOwnState = null;
