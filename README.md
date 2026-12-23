@@ -3,7 +3,7 @@
   <h1>Lumen Tab</h1>
   <p><strong>A calmer new tab.</strong> A large clock tucked behind rolling hills, a dock of your own apps, and nothing else asking for your attention.</p>
 
-  [![Version 1.1.1](https://img.shields.io/badge/version-1.1.1-blue.svg)](https://github.com/IJAZAHMAD779/lumen-tab/releases)
+  [![Version 1.1.2](https://img.shields.io/badge/version-1.1.2-blue.svg)](https://github.com/IJAZAHMAD779/lumen-tab/releases)
   [![Chrome Extension · Manifest V3](https://img.shields.io/badge/Chrome-MV3-4285F4.svg)](https://developer.chrome.com/docs/extensions/develop/migrate/what-is-mv3)
   [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
   [![No build step](https://img.shields.io/badge/build-none-brightgreen.svg)](#development)
@@ -18,7 +18,7 @@
 
 ## Download & install
 
-> ### [⬇ &nbsp;Download the v1.1.1 package](LumenTab.zip)
+> ### [⬇ &nbsp;Download the v1.1.2 package](LumenTab.zip)
 > The installable ZIP is included in the repository. For the latest published package, use the [GitHub Releases page](https://github.com/IJAZAHMAD779/lumen-tab/releases).
 
 | # | Step | Detail |
@@ -242,7 +242,7 @@ bash scripts/build-zip.sh /tmp/test.zip  # or a custom path
 The script packages only runtime files, puts `manifest.json` at the archive root, validates the JSON and prints the packaged version. Builds are byte-for-byte reproducible.
 
 ```bash
-npm test                  # 28 unit tests (versions, zip, search, rules, backups, migrations, state merges)
+npm test                  # unit tests for versions, ZIP safety, rules, backups, state merges and widgets
 python3 tests/smoke.py    # verify the checkout or an extracted archive
 ```
 
@@ -295,6 +295,7 @@ Bug reports, feature ideas, new widgets, wallpapers and documentation improvemen
 
 ## Release notes
 
+- **1.1.2** — Fix widget dragging snapping back after saves by preserving unchanged state references and resolving drag occupancy and commits by widget ID.
 - **1.1.1** — Remove the in-place self-updater; updates now download the official release ZIP for manual installation. Tighten release-asset URL validation and add a Windows Defender scan of the built archive in CI.
 - **1.1.0** — Command palette + quick capture, `lt` omnibox keyword, right-click actions and global hotkey; Browser / Snippets / Timers widgets with optional permissions and saved sessions; persistent alarms and notifications; Focus/DND with local site blocking and generated ambient sound; automation rules with on-device sunrise/sunset; versioned migrations, richer backups with restore preview, local diagnostics, unit tests and archive-smoke CI.
 - **1.0.2** — Update checks, release links and in-app download URLs now point to this repository; documentation, licensing and release packaging refreshed.
